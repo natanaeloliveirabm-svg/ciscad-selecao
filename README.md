@@ -10,8 +10,8 @@ Onde fica cada parte:
 
 | Perfil | O que vê e faz |
 |---|---|
-| Candidato | Cria conta com e-mail e senha. Faz a inscrição, envia documentos e declarações, faz o teste prático (15 min), agenda a entrevista e vê o resultado. |
-| CIS/Sinesp | Troca o áudio da parte A (MP3) e o gabarito dela. Vê todos os inscritos. Confere os documentos, corrige a parte A, registra a pré-qualificação e preenche a ficha da entrevista. Publica o resultado e exporta a planilha. Mantém a turma, os horários, as instituições e a equipe. |
+| Candidato | Escolhe a turma na lista de turmas abertas e cria conta com e-mail e senha. Faz a inscrição, envia documentos e declarações, faz o teste prático (15 min), agenda a entrevista e vê o resultado. |
+| CIS/Sinesp | Trabalha em etapas: 1. criar e editar turma, 2. avaliar pré-qualificação, 3. marcar agenda, 4. entrevistas e resultado, 5. teste (áudio e gabarito), 6. equipe. Pode entrar como aluno para testar. Troca o áudio da parte A (MP3) e o gabarito dela. Vê todos os inscritos. Confere os documentos, corrige a parte A, registra a pré-qualificação e preenche a ficha da entrevista. Publica o resultado e exporta a planilha. Mantém a turma, os horários, as instituições e a equipe. |
 | Avaliador | Vê só os candidatos dos horários atribuídos a ele e preenche a ficha da entrevista. |
 
 ## Segurança dos dados
