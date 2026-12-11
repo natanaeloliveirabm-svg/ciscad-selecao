@@ -67,7 +67,7 @@ const qcsv = v => '"' + String(v).replace(/"/g, '""') + '"';
 const CSV = ['dataHoraRegistroChamadoUTC,bairro,naturezaInicialDescricao,nrProtocolo,motivoFinalizacaoDescricao', ...PLAN.map(o => [o.data, o.bairro, o.nat, o.prot, o.mot].map(qcsv).join(','))].join('\n');
 
 /* ======================= estado ======================= */
-const G = { user: null, perfil: null, turma: null, inst: [], minutos: 15, step: 0, me: null, slotsCand: [], resultado: null,
+const G = { audio: null, user: null, perfil: null, turma: null, inst: [], minutos: 15, step: 0, me: null, slotsCand: [], resultado: null,
   cands: [], sel: null, horarios: [], equipe: [], gab: {}, recovery: false, authTab: 'entrar' };
 
 /* ======================= utilidades ======================= */
@@ -120,8 +120,10 @@ async function loadBase() {
   const t = must(await sb.from('turmas').select('*').eq('ativa', true).maybeSingle());
   G.turma = t;
   G.inst = t ? must(await sb.from('instituicoes').select('id,nome').eq('turma_id', t.id).order('nome')) : [];
-  const cfg = must(await sb.from('config').select('valor').eq('chave', 'minutos_teste').maybeSingle());
-  G.minutos = cfg ? +cfg.valor : 15;
+  const cfg = must(await sb.from('config').select('chave,valor').in('chave', ['minutos_teste', 'audio_a']));
+  const cv = Object.fromEntries(cfg.map(x => [x.chave, x.valor]));
+  G.minutos = cv.minutos_teste ? +cv.minutos_teste : 15;
+  G.audio = cv.audio_a && cv.audio_a.caminho ? cv.audio_a : null;
 }
 async function loadPerfil() {
   G.perfil = null; if (!G.user) return;
@@ -286,10 +288,10 @@ ${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="
 <div class="row"><div class="timer" id="clock">${G.minutos}:00</div><span class="note">Tempo total do teste, contado desde o início.</span></div></section>
 <section class="card"><h2>A. Registro de chamado <span class="note">40 pontos</span></h2>
 <p class="lead">A tela imita a de chamado do Sinesp CAD. Ouça o chamado e, enquanto o áudio toca, descreva os fatos em "Diga o que está acontecendo!", classifique a natureza e marque as perguntas que se aplicam. Ao fim do áudio, você tem 60 segundos para concluir; depois a tela trava e a parte A é enviada. O áudio toca uma só vez.</p>
-<div class="big" id="bigBox"><div class="bwrap"><span class="bl" id="bigLbl">Tempo do áudio</span><span class="bt" id="bigT">0:00</span><span class="bs" id="bigS">de ${mmss(AUDIO_SEGUNDOS)}</span></div><div class="bbar"><i id="bigBar"></i></div></div>
+<div class="big" id="bigBox"><div class="bwrap"><span class="bl" id="bigLbl">Tempo do áudio</span><span class="bt" id="bigT">0:00</span><span class="bs" id="bigS">de ${mmss(audSeg())}</span></div><div class="bbar"><i id="bigBar"></i></div></div>
 <div class="cad"><div class="side"><div class="rail" aria-hidden="true"><span><i class="fas fa-cog"></i>Parametr.</span><span><i class="fas fa-th-large"></i>Dashboard</span><span><i class="fas fa-car-side"></i>Despacho</span><span><i class="fas fa-search"></i>Pesquisar</span></div><div class="main">
 <div class="crumb"><span><i class="fas fa-home"></i> &gt; Chamado</span><b>Cad-Ocorrências</b></div>
-<div class="top"><div class="tc"><i class="fas fa-phone-volume"></i><div><b>CISCAD-TESTE-1</b><small>Central de teste · simulação</small></div><div class="tt"><span id="aClock">0:00 / ${mmss(AUDIO_SEGUNDOS)}</span><small>Tempo do áudio</small></div></div>
+<div class="top"><div class="tc"><i class="fas fa-phone-volume"></i><div><b>CISCAD-TESTE-1</b><small>Central de teste · simulação</small></div><div class="tt"><span id="aClock">0:00 / ${mmss(audSeg())}</span><small>Tempo do áudio</small></div></div>
 <div class="tc"><i class="fas fa-circle-user"></i><div><b>Nome do Solicitante não informado</b><small><i>Meio de Aviso: Telefone</i></small></div></div>
 <div class="tc"><i class="fas fa-circle-notch"></i><div><b id="natCard">${esc(t.aNat || 'Natureza Inicial Não Informada')}</b><small>Classificação: Ocorrência</small></div></div></div>
 <div class="bh">Dados da Ocorrência</div>
@@ -300,7 +302,7 @@ ${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="
 <div class="ck">${CHKS.map(([ic, l], i) => `<label><input type="checkbox" data-a data-chk="${i}" ${audioUsado ? '' : 'disabled'} ${(t.aChk || [])[i] ? 'checked' : ''}><i class="fas ${ic}"></i> ${l}</label>`).join('')}</div></div>
 <div class="foot"><button class="bb w" type="button" disabled>Cancelar</button><button class="bb" type="button" disabled>Encaminhar</button></div>
 </div></div></div>
-<p class="note">Duração do áudio: ${mmss(AUDIO_SEGUNDOS)}. Naturezas fictícias, só para o teste.</p>
+<p class="note">Duração do áudio: ${mmss(audSeg())}. Naturezas fictícias, só para o teste.</p>
 <div class="row">${t.a !== null ? '<span class="pill ok">Parte A enviada. A narrativa é corrigida pela CIS/Sinesp.</span>' : audioUsado ? '<button class="btn red" id="sendA">Enviar parte A</button><span class="note">O áudio já foi tocado nesta sessão. Conclua e envie.</span>' : '<button class="btn red" id="startA">Ouvir o chamado e começar</button>'}<span id="aStat" class="note" aria-live="polite"></span></div></section>
 <section class="card"><h2>B. Leitura de mapa <span class="note">30 pontos</span></h2>
 <p class="lead">Mapa no padrão do Sinesp CAD, com 12 marcadores numerados, as regiões de atuação desenhadas e as unidades de serviço. Para cada chamado, escolha o marcador, a região de atuação e a unidade mais próxima.</p>
@@ -335,6 +337,8 @@ function resul(c) {
 <div class="req"><div><b>Resultado final</b><small>${pub ? 'Publicado pela CIS/Sinesp. Recurso pela CIS/Sinesp, no prazo do edital.' : 'Ainda não publicado'}</small></div><div></div><div>${pub ? pill(G.resultado) : pill('')}</div></div></section>`
 }
 
+const audSeg = () => G.audio ? (+G.audio.segundos || AUDIO_SEGUNDOS) : AUDIO_SEGUNDOS;
+async function audioSrc() { if (!G.audio) return AUDIO_URL; const d = must(await sb.storage.from('audios').createSignedUrl(G.audio.caminho, 900)); return d.signedUrl }
 /* relógio do teste */
 function clock() {
   const c = G.me; const el = $('#clock'); if (!el || !c.teste.t0) return;
@@ -378,8 +382,9 @@ function enableA() {
 }
 async function playA() {
   const c = G.me; const st = $('#aStat'), btn = $('#startA'), ck = $('#aClock'); btn.disabled = true;
-  const au = new Audio(AUDIO_URL); curAudio = au;
-  let total = AUDIO_SEGUNDOS, t0 = Date.now(), done = false;
+  let src; try { src = await audioSrc() } catch (e) { btn.disabled = false; st.textContent = 'Não foi possível carregar o áudio: ' + errMsg(e); return }
+  const au = new Audio(src); curAudio = au;
+  let total = audSeg(), t0 = Date.now(), done = false;
   const big = (lbl, t, sub, pct, hot) => { $('#bigLbl').textContent = lbl; $('#bigT').textContent = t; $('#bigS').textContent = sub; $('#bigBar').style.width = pct + '%'; $('#bigBox').classList.toggle('hot', !!hot) };
   au.onloadedmetadata = () => { total = Math.round(au.duration) || total };
   try { await au.play() } catch (e) { btn.disabled = false; st.textContent = 'Não foi possível tocar o áudio. Verifique o som do computador e clique de novo.'; return }
@@ -519,6 +524,13 @@ function turmaCard() {
 <label>Início<input type="date" id="tIni" value="${esc(t.inicio)}"></label><label>Fim<input type="date" id="tFim" value="${esc(t.fim)}"></label>
 <label>Vagas<input type="number" id="tVag" min="1" max="25" value="${esc(t.vagas)}"></label><label>Inscrições até<input type="date" id="tPra" value="${esc(t.inscricoes_ate)}"></label>
 <div class="full row"><button class="btn">Salvar turma</button></div></form>
+<h3>Áudio e gabarito da parte A</h3><p class="note">${G.audio ? `Em uso: <b>${esc(G.audio.nome)}</b>, ${mmss(audSeg())}, enviado em ${esc(fmtDT(G.audio.enviado_em))}.` : `Em uso: áudio padrão do curso (chamado de incêndio em veículo, ${mmss(AUDIO_SEGUNDOS)}). Ele fica junto da página, em endereço público; para deixá-lo em área privada, envie o mesmo MP3 por aqui.`} Áudio enviado por aqui fica em área privada: o candidato só consegue ouvir depois de iniciar o teste e antes de enviar a parte A. Ao trocar o áudio, atualize o gabarito abaixo para o novo chamado.</p>
+<div class="row"><button type="button" class="btn ghost" id="ouvir"><i class="fas fa-play"></i> Ouvir o áudio em uso</button>${G.audio ? '<button type="button" class="btn ghost" id="audPadrao"><i class="fas fa-rotate-left"></i> Voltar ao áudio padrão</button>' : ''}</div>
+<label style="max-width:460px;margin-top:10px">Enviar novo áudio (MP3, até 15 MB)<input type="file" id="audioFile" accept="audio/mpeg,.mp3"></label>
+<form id="fGab" style="margin-top:12px"><div class="grid"><label>Natureza correta<select id="gNat">${NATS.map(n => `<option ${((G.gab.a_natureza || [])[0]) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+<p class="note" style="margin:10px 0 4px">Perguntas que devem ser marcadas:</p>${CHKS.map(([, l], i) => `<label class="checks"><input type="checkbox" data-gchk="${i}" ${(G.gab.a_checks || [])[i] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+<p class="note" style="margin:10px 0 4px">Elementos da narrativa (6 pontos cada):</p>${[0, 1, 2, 3, 4].map(i => `<label>Elemento ${i + 1}<input type="text" data-gel="${i}" value="${esc((G.gab.a_elementos || [])[i] || '')}"></label>`).join('')}
+<div class="row"><button class="btn">Salvar gabarito da parte A</button><span class="note">Vale para quem enviar a parte A depois de salvar.</span></div></form>
 <h3>Horários de entrevista</h3><p class="note">Horário de Brasília. O candidato apto escolhe um destes horários na etapa Entrevista. Cada entrevista dura 20 minutos; o intervalo padrão de 30 minutos deixa folga. Horário já escolhido não pode ser removido. Defina o avaliador de cada horário: ele só vê os candidatos dos horários dele.</p>
 ${days.length ? days.map(([d, arr]) => `<div class="sday"><b>${esc(fmt(d))}</b><div class="checks">${arr.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<span class="pill ${who ? 'ok' : 'idle'}" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${hourOf(h.inicio)}${who ? ' · ' + esc(who.nome) : ' · livre'}<select data-aval="${h.id}" aria-label="Avaliador do horário ${hourOf(h.inicio)}" style="min-height:32px;padding:2px 6px"><option value="">Sem avaliador</option>${aval.map(p => `<option value="${p.user_id}" ${h.avaliador_id === p.user_id ? 'selected' : ''}>${esc(p.nome || p.email)}</option>`).join('')}</select>${who ? '' : `<button class="btn ghost" style="min-height:32px;padding:2px 10px" data-rmslot="${h.id}" aria-label="Remover horário ${hourOf(h.inicio)}">Remover</button>`}</span>` }).join('')}</div></div>`).join('') : '<p class="pill no">Nenhum horário disponível. Inclua horários abaixo.</p>'}
 <form id="fS" class="grid" style="margin-top:10px"><label>Data<input type="date" id="sDia" required></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Até (último início)<input type="time" id="sFim" value="11:30" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
@@ -553,6 +565,25 @@ function bindEquipe(c) {
       for (let t = toM(a); t <= toM(b); t += iv) rows.push({ turma_id: G.turma.id, inicio: `${d}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00-03:00`, avaliador_id: av });
       if (!rows.length) { toast('Confira a faixa de horário.', true); return }
       upd(async () => must(await sb.from('horarios').upsert(rows, { onConflict: 'turma_id,inicio', ignoreDuplicates: true })), `${rows.length} horário(s) disponibilizado(s).`);
+    };
+    $('#ouvir').onclick = async () => { try { const src = await run(audioSrc); const a = new Audio(src); stopAll(); curAudio = a; await a.play(); toast('Tocando o áudio em uso.') } catch (e) { } };
+    const ap = $('#audPadrao'); if (ap) ap.onclick = () => { if (!confirm('Voltar ao áudio padrão do curso? Confira também o gabarito.')) return; upd(async () => must(await sb.from('config').delete().eq('chave', 'audio_a')), 'Áudio padrão restaurado.').then(loadBase).then(render) };
+    $('#audioFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (!/\.mp3$/i.test(f.name) && f.type !== 'audio/mpeg') { toast('Envie um arquivo MP3.', true); return }
+      if (f.size > 15 * 1024 * 1024) { toast('Arquivo maior que 15 MB.', true); return }
+      const seg = await new Promise(r => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => { r(Math.round(a.duration)); URL.revokeObjectURL(a.src) }; a.onerror = () => r(null); a.src = URL.createObjectURL(f) });
+      if (!seg) { toast('Não consegui ler a duração do MP3. Confira o arquivo.', true); return }
+      const caminho = `parte-a-${Date.now()}.mp3`;
+      await upd(async () => { must(await sb.storage.from('audios').upload(caminho, f, { contentType: 'audio/mpeg' })); must(await sb.from('config').upsert({ chave: 'audio_a', valor: { caminho, segundos: seg, nome: f.name, enviado_em: new Date().toISOString() } })) }, `Áudio enviado (${mmss(seg)}). Agora confira o gabarito.`);
+      await loadBase(); render();
+    };
+    $('#fGab').onsubmit = e => {
+      e.preventDefault();
+      const el = [0, 1, 2, 3, 4].map(i => $(`[data-gel="${i}"]`).value.trim()).filter(Boolean);
+      if (!el.length) { toast('Informe ao menos um elemento da narrativa.', true); return }
+      const rows = [{ chave: 'a_natureza', valor: [$('#gNat').value] }, { chave: 'a_checks', valor: CHKS.map((_, i) => $(`[data-gchk="${i}"]`).checked ? 1 : 0) }, { chave: 'a_elementos', valor: el }];
+      upd(async () => must(await sb.from('gabarito').upsert(rows)), 'Gabarito da parte A salvo.');
     };
     $('#fP').onsubmit = e => { e.preventDefault(); upd(async () => must(await sb.rpc('definir_perfil', { p_email: $('#pEmail').value.trim(), p_papel: $('#pPapel').value, p_nome: $('#pNome').value.trim() || null })), 'Equipe atualizada.') };
     $$('[data-rmperfil]').forEach(b => b.onclick = () => { if (!confirm('Remover ' + b.dataset.rmperfil + ' da equipe?')) return; upd(async () => must(await sb.rpc('definir_perfil', { p_email: b.dataset.rmperfil, p_papel: null })), 'Removido da equipe.') });

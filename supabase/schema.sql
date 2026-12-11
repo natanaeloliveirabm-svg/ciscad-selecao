@@ -587,6 +587,29 @@ create policy docs_dono_le on storage.objects for select to authenticated
 create policy docs_cis_le on storage.objects for select to authenticated
   using (bucket_id = 'documentos' and public.eh_cis());
 
+-- Áudio da parte A: bucket privado. A CIS envia e troca o arquivo; o
+-- candidato só consegue abrir o áudio depois de iniciar o teste e antes
+-- de enviar a parte A.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('audios', 'audios', false, 15728640, array['audio/mpeg','audio/mp3'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function public.pode_ouvir_audio() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from testes t join candidatos c on c.id = t.candidato_id
+                 where c.user_id = auth.uid() and c.turma_id = turma_ativa_id()
+                   and t.iniciado_em is not null and t.a_enviado_em is null
+                   and now() <= t.iniciado_em + make_interval(mins => minutos_teste() + 1))
+$$;
+grant execute on function public.pode_ouvir_audio() to authenticated;
+
+drop policy if exists audios_cis on storage.objects;
+drop policy if exists audios_cand on storage.objects;
+create policy audios_cis on storage.objects for all to authenticated
+  using (bucket_id = 'audios' and public.eh_cis()) with check (bucket_id = 'audios' and public.eh_cis());
+create policy audios_cand on storage.objects for select to authenticated
+  using (bucket_id = 'audios' and public.pode_ouvir_audio());
+
 -- ---------------------------------------------------------------------
 -- Dados iniciais
 -- ---------------------------------------------------------------------
