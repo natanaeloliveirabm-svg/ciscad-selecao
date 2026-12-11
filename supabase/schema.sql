@@ -667,6 +667,35 @@ begin
 end $$;
 grant execute on function public.meu_teste_correcao(uuid) to authenticated;
 
+-- ---------------------------------------------------------------------
+-- Usuários cadastrados (só CIS): todas as contas de auth.users, com o
+-- perfil da equipe e as inscrições em cada turma. O navegador não lê
+-- auth.users; esta função lê no servidor e devolve vazio para quem não
+-- é da CIS/Sinesp.
+-- ---------------------------------------------------------------------
+drop function if exists public.listar_usuarios();
+create or replace function public.listar_usuarios()
+returns table (user_id uuid, email text, criado_em timestamptz, confirmado_em timestamptz, ultimo_acesso timestamptz,
+               papel text, nome text, cpf text, instituicao text, inscricoes jsonb)
+language sql stable security definer set search_path = public as $$
+  select u.id, u.email::text, u.created_at, u.email_confirmed_at, u.last_sign_in_at,
+         p.papel,
+         coalesce(p.nome, ult.nome),
+         ult.cpf, ult.instituicao,
+         coalesce((select jsonb_agg(jsonb_build_object('candidato_id', c.id, 'turma_id', t.id, 'turma', t.nome,
+                                                       'pre', c.pre_status, 'inscrito_em', c.inscrito_em) order by c.inscrito_em)
+                   from public.candidatos c join public.turmas t on t.id = c.turma_id
+                   where c.user_id = u.id), '[]'::jsonb)
+  from auth.users u
+  left join public.perfis p on p.user_id = u.id
+  left join lateral (select c.nome, c.cpf, c.instituicao from public.candidatos c
+                     where c.user_id = u.id order by c.inscrito_em desc limit 1) ult on true
+  where public.eh_cis()
+  order by u.created_at desc
+$$;
+revoke all on function public.listar_usuarios() from public, anon;
+grant execute on function public.listar_usuarios() to authenticated;
+
 insert into public.turmas (nome, forma, inicio, fim, vagas, inscricoes_ate, ativa)
 select 'Turma 01/2027', 'Presencial', '2027-03-08', '2027-03-12', 25, '2027-02-12', true
 where not exists (select 1 from public.turmas);
