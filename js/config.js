@@ -1,9 +1,9 @@
 // Configuração da página. Preencha com os dados do projeto Supabase
-// (Settings > API). A chave "anon public" é feita para ficar no navegador:
+// (Settings > API). A chave "anon public" (ou "publishable") é feita para ficar no navegador:
 // quem protege os dados são as regras de acesso do banco (RLS).
 // NUNCA coloque aqui a chave "service_role".
-export const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
-export const SUPABASE_ANON_KEY = 'COLE-AQUI-A-CHAVE-ANON-PUBLIC';
+export const SUPABASE_URL = 'https://rgybdrhfaadtfthynmdl.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_WHqhb9eUVOYEQrpRLHyxWQ_SAxLI1ay';
 
 // Arquivos de apoio publicados junto com a página
 export const AUDIO_URL = 'assets/chamado.mp3';
