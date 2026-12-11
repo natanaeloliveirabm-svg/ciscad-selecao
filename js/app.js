@@ -165,6 +165,8 @@ async function loadEquipe() {
   G.horarios = hors;
   G.cands = cands.map(r => toC(r, testes.find(t => t.candidato_id === r.id), docs.filter(d => d.candidato_id === r.id), confs.filter(x => x.candidato_id === r.id), ents.find(e => e.candidato_id === r.id), hors.find(h => h.candidato_id === r.id)));
   if (G.perfil === 'cis') {
+    const todos = must(await sb.from('candidatos').select('turma_id'));
+    G.contagem = todos.reduce((m, x) => (m[x.turma_id] = (m[x.turma_id] || 0) + 1, m), {});
     G.equipe = must(await sb.from('perfis').select('*').order('papel').order('email'));
     const gab = must(await sb.from('gabarito').select('*'));
     G.gab = Object.fromEntries(gab.map(g => [g.chave, g.valor]));
@@ -507,11 +509,10 @@ function equipeView() {
   const abas = isCis() ? ABAS_CIS : ABAS_AVAL;
   if (!abas.some(a => a[0] === G.aba)) G.aba = abas[0][0];
   const t = G.turma;
-  let html = `<section class="card"><div class="row" style="margin:0;align-items:end"><label style="flex:1 1 320px">Turma em trabalho<select id="selTurma">${G.turmas.map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.nome)}${x.local ? ' · ' + esc(x.local) : ''} · ${fmt(x.inicio)}${x.ativa ? '' : ' (fora da lista)'}</option>`).join('')}</select></label>${isCis() ? '<button type="button" class="btn ghost" id="novaT"><i class="fas fa-plus"></i> Nova turma</button>' : ''}<button class="btn ghost" id="atu" type="button"><i class="fas fa-rotate"></i> Atualizar</button></div></section>
-<div id="novaBox" hidden>${isCis() ? novaTurmaCard() : ''}</div>
+  let html = `<section class="card"><div class="row" style="margin:0;align-items:end"><label style="flex:1 1 320px">Turma em trabalho<select id="selTurma">${G.turmas.map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.nome)}${x.local ? ' · ' + esc(x.local) : ''} · ${fmt(x.inicio)}${x.ativa ? '' : ' (fechada)'}</option>`).join('')}</select></label>${isCis() ? '<button type="button" class="btn ghost" id="novaT"><i class="fas fa-plus"></i> Nova turma</button>' : ''}<button class="btn ghost" id="atu" type="button"><i class="fas fa-rotate"></i> Atualizar</button></div></section>
 ${abas.length > 1 ? `<nav class="steps abas" aria-label="Etapas da CIS/Sinesp" style="grid-template-columns:repeat(${abas.length},minmax(0,1fr))">${abas.map(([k, l, ic], i) => `<button data-aba="${k}" class="todo" aria-current="${G.aba === k}"><b><i class="fas ${ic}"></i> ${i + 1}. ${l}</b><span>${esc(abaInfo(k))}</span></button>`).join('')}</nav>` : ''}`;
   const sel = G.cands.find(c => c.id === G.sel);
-  if (G.aba === 'turma') html += turmaCard() + instCard();
+  if (G.aba === 'turma') html += turmasListCard() + `<div id="novaBox2" ${G.novaAberta ? '' : 'hidden'}>${novaTurmaCard()}</div>` + turmaCard() + instCard();
   else if (G.aba === 'pre') html += tabela(G.cands, 'pre', 'Inscritos e pré-qualificação', 'Clique num candidato para conferir os documentos, corrigir a parte A e registrar a pré-qualificação.') + (sel ? detail(sel, 'pre') : '');
   else if (G.aba === 'agenda') html += agendaCard();
   else if (G.aba === 'entrev') { const aptos = G.cands.filter(c => c.pre === 'apto'); const s2 = aptos.find(c => c.id === G.sel); html += tabela(aptos, 'entrev', isCis() ? 'Entrevistas e resultado final' : 'Seus entrevistados', 'Só aparecem os aptos na pré-qualificação. Clique num candidato para preencher a ficha da entrevista.', isCis()) + (s2 ? detail(s2, 'entrev') : '') }
@@ -551,9 +552,19 @@ ${c.pre !== 'apto' ? '<p class="note">Disponível para candidatos aptos na pré-
 <label>Nível<select data-dim="${d.k}"><option value="">–</option><option value="2" ${c.ficha[d.k] === '2' ? 'selected' : ''}>Atende (2)</option><option value="1" ${c.ficha[d.k] === '1' ? 'selected' : ''}>Atende parcialmente (1)</option><option value="0" ${c.ficha[d.k] === '0' ? 'selected' : ''}>Não atende (0)</option></select></label></div>`).join('') + `<p>Resultado da entrevista: ${pill(fichaRes(c))} <span class="note">Apto sem nenhum "não atende" e com soma de pelo menos 4.</span></p>`}`}
 </section>`
 }
+function turmasListCard() {
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+  const st = x => !x.ativa ? ['idle', 'Fechada'] : hoje > x.inscricoes_ate ? ['wait', 'Inscrições encerradas'] : ['ok', 'Inscrições abertas'];
+  return `<section class="card"><div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">Turmas</h2><button type="button" class="btn red" id="novaT2"><i class="fas fa-plus"></i> Nova turma</button></div>
+<p class="lead">"Inscrições abertas" aparece para os candidatos até o prazo. Para tirar uma turma da lista sem apagar nada, use "Fechar". Só dá para excluir turma sem inscritos.</p>
+${G.turmas.length ? `<div class="scroll"><table><thead><tr><th>Turma</th><th>Local e forma</th><th>Curso</th><th>Inscrições até</th><th>Inscritos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+${G.turmas.map(x => { const [k, l] = st(x), n = (G.contagem || {})[x.id] || 0; return `<tr class="${x.id === G.turma.id ? 'sel' : ''}"><td><b>${esc(x.nome)}</b>${x.id === G.turma.id ? '<br><span class="note">em edição abaixo</span>' : ''}</td><td>${esc(x.local || 'A definir')}<br><span class="note">${esc(x.forma)}</span></td><td>${fmt(x.inicio)} a ${fmt(x.fim)}</td><td>${fmt(x.inscricoes_ate)}</td><td class="n">${n}</td><td>${pill(k === 'ok' ? 'apto' : k === 'wait' ? 'pendencia' : '', l)}</td>
+<td><div class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost sm" data-edt="${x.id}" title="Editar"><i class="fas fa-pen"></i> Editar</button><button type="button" class="btn ghost sm" data-tog="${x.id}">${x.ativa ? '<i class="fas fa-eye-slash"></i> Fechar' : '<i class="fas fa-eye"></i> Abrir'}</button>${n ? '' : `<button type="button" class="btn ghost sm" data-del="${x.id}" title="Excluir"><i class="fas fa-trash"></i> Excluir</button>`}</div></td></tr>` }).join('')}
+</tbody></table></div>` : '<p class="note">Nenhuma turma cadastrada.</p>'}</section>`
+}
 function turmaCard() {
   const t = G.turma;
-  return `<section class="card"><h2>Dados da turma</h2><p class="lead">Para abrir outra turma, use "Nova turma" no topo. O link desta página segue com o ofício às instituições.</p>
+  return `<section class="card" id="editT"><h2>Editar: ${esc(G.turma.nome)}</h2><p class="lead">O link desta página segue com o ofício às instituições.</p>
 <form id="fT" class="grid"><label>Nome<input type="text" id="tNome" value="${esc(t.nome)}"></label><label>Local<input type="text" id="tLocal" value="${esc(t.local || '')}" placeholder="Ex.: Brasília/DF"></label><label>Forma de execução<select id="tForma">${['Presencial', 'Presencial mediada por tecnologia'].map(f => `<option ${t.forma === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
 <label>Início<input type="date" id="tIni" value="${esc(t.inicio)}"></label><label>Fim<input type="date" id="tFim" value="${esc(t.fim)}"></label>
 <label>Vagas<input type="number" id="tVag" min="1" max="25" value="${esc(t.vagas)}"></label><label>Inscrições até<input type="date" id="tPra" value="${esc(t.inscricoes_ate)}"></label>
@@ -603,12 +614,16 @@ function bindNovaTurma() {
   f.onsubmit = async e => {
     e.preventDefault();
     const row = { nome: $('#ntNome').value.trim(), local: $('#ntLocal').value.trim() || null, forma: $('#ntForma').value, vagas: Math.min(25, +$('#ntVag').value || 25), inicio: $('#ntIni').value, fim: $('#ntFim').value, inscricoes_ate: $('#ntPra').value, ativa: $('#ntAtiva').checked };
-    try { const d = await run(async () => must(await sb.from('turmas').insert(row).select().single()), 'Turma criada.'); await escolher(d.id) } catch (err) { }
+    try { const d = await run(async () => must(await sb.from('turmas').insert(row).select().single()), 'Turma criada. Agora inclua as instituições dela.'); G.novaAberta = false; G.aba = 'turma'; await escolher(d.id); $('#editT')?.scrollIntoView({ behavior: 'smooth' }) } catch (err) { }
   };
 }
 function bindEquipe(c) {
   const st = $('#selTurma'); if (st) st.onchange = () => { G.sel = null; escolher(st.value) };
-  const nt = $('#novaT'); if (nt) nt.onclick = () => { $('#novaBox').hidden = !$('#novaBox').hidden };
+  const nt = $('#novaT'); if (nt) nt.onclick = () => { G.aba = 'turma'; G.novaAberta = true; render(); $('#novaBox2')?.scrollIntoView({ behavior: 'smooth' }) };
+  const nt2 = $('#novaT2'); if (nt2) nt2.onclick = () => { G.novaAberta = !G.novaAberta; $('#novaBox2').hidden = !G.novaAberta; if (G.novaAberta) $('#ntNome').focus() };
+  $$('[data-edt]').forEach(b => b.onclick = async () => { await escolher(b.dataset.edt); $('#editT')?.scrollIntoView({ behavior: 'smooth' }) });
+  $$('[data-tog]').forEach(b => b.onclick = async () => { const x = G.turmas.find(t => t.id === b.dataset.tog); try { await run(async () => must(await sb.from('turmas').update({ ativa: !x.ativa }).eq('id', x.id)), x.ativa ? 'Turma fechada: saiu da lista de turmas abertas.' : 'Turma aberta: aparece na lista.') } catch (e) { } await loadBase(); await loadEquipe(); render() });
+  $$('[data-del]').forEach(b => b.onclick = async () => { const x = G.turmas.find(t => t.id === b.dataset.del); if (!confirm(`Excluir a ${x.nome}? Os horários e instituições dela também serão apagados. Não dá para desfazer.`)) return; try { await run(async () => must(await sb.from('turmas').delete().eq('id', x.id)), 'Turma excluída.') } catch (e) { return } if (G.turma?.id === x.id) G.turma = null; await escolher(G.turma?.id || null) });
   bindNovaTurma();
   $$('tr[data-id]').forEach(tr => { tr.onclick = () => { G.sel = tr.dataset.id; render() }; tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick() } });
   const upd = async (fn, msg) => { try { await run(fn, msg) } catch (e) { } await reload() };
