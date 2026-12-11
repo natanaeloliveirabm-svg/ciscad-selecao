@@ -305,9 +305,6 @@ begin
   select * into t from turmas where id = nullif(p->>'turma_id','')::uuid and ativa;
   if not found then raise exception 'Escolha uma turma aberta.'; end if;
   if current_date > t.inscricoes_ate then raise exception 'As inscrições desta turma terminaram em %.', to_char(t.inscricoes_ate,'DD/MM/YYYY'); end if;
-  if exists (select 1 from perfis where user_id = auth.uid()) then
-    raise exception 'Contas da equipe não se inscrevem como candidato.';
-  end if;
   if not exists (select 1 from instituicoes where turma_id = t.id and nome = p->>'instituicao') then
     raise exception 'Escolha uma instituição da lista desta turma.';
   end if;
