@@ -55,7 +55,10 @@ create table if not exists public.turmas (
   criado_em            timestamptz not null default now(),
   check (fim >= inicio)
 );
-create unique index if not exists turmas_uma_ativa on public.turmas (ativa) where ativa;
+-- várias turmas podem estar abertas ao mesmo tempo ("ativa" = aparece na lista)
+drop index if exists public.turmas_uma_ativa;
+alter table public.turmas add column if not exists local text;
+alter table public.turmas add column if not exists observacao text;
 
 create table if not exists public.instituicoes (
   id        uuid primary key default gen_random_uuid(),
@@ -277,14 +280,20 @@ create policy ev_cis on public.eventos for select to authenticated using (public
 -- ---------------------------------------------------------------------
 -- Funções do candidato (RPC)
 -- ---------------------------------------------------------------------
-create or replace function public.turma_ativa_id() returns uuid
-language sql stable security definer set search_path = public as $$
-  select id from turmas where ativa limit 1
-$$;
+-- versões antigas (uma turma só): removidas para dar lugar às que recebem a turma
+drop function if exists public.meu_candidato();
+drop function if exists public.salvar_declaracoes(jsonb);
+drop function if exists public.registrar_documento(text,text,text);
+drop function if exists public.iniciar_teste();
+drop function if exists public.enviar_parte_a(text,text,text,int[]);
+drop function if exists public.enviar_parte_b(jsonb);
+drop function if exists public.enviar_parte_c(jsonb);
+drop function if exists public.horarios_disponiveis();
+drop function if exists public.meu_resultado();
 
-create or replace function public.meu_candidato() returns public.candidatos
+create or replace function public.meu_candidato(p_turma uuid) returns public.candidatos
 language sql stable security definer set search_path = public as $$
-  select * from candidatos where user_id = auth.uid() and turma_id = turma_ativa_id()
+  select * from candidatos where user_id = auth.uid() and turma_id = p_turma
 $$;
 
 create or replace function public.salvar_inscricao(p jsonb) returns public.candidatos
@@ -293,8 +302,8 @@ declare
   t turmas; c candidatos; v_cpf text;
 begin
   if auth.uid() is null then raise exception 'Faça login para se inscrever.'; end if;
-  select * into t from turmas where ativa;
-  if not found then raise exception 'Não há turma com inscrições abertas.'; end if;
+  select * into t from turmas where id = nullif(p->>'turma_id','')::uuid and ativa;
+  if not found then raise exception 'Escolha uma turma aberta.'; end if;
   if current_date > t.inscricoes_ate then raise exception 'As inscrições desta turma terminaram em %.', to_char(t.inscricoes_ate,'DD/MM/YYYY'); end if;
   if exists (select 1 from perfis where user_id = auth.uid()) then
     raise exception 'Contas da equipe não se inscrevem como candidato.';
@@ -332,11 +341,11 @@ exception when unique_violation then
   raise exception 'Este CPF já está inscrito nesta turma com outra conta.';
 end $$;
 
-create or replace function public.salvar_declaracoes(p jsonb) returns public.candidatos
+create or replace function public.salvar_declaracoes(p_turma uuid, p jsonb) returns public.candidatos
 language plpgsql security definer set search_path = public as $$
 declare c candidatos;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   update candidatos set
     forma_ensino      = coalesce(p->>'forma_ensino', forma_ensino),
@@ -349,11 +358,11 @@ begin
   return c;
 end $$;
 
-create or replace function public.registrar_documento(p_req text, p_caminho text, p_nome text) returns public.documentos
+create or replace function public.registrar_documento(p_turma uuid, p_req text, p_caminho text, p_nome text) returns public.documentos
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; d documentos;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   if p_caminho not like auth.uid()::text || '/%' then raise exception 'Caminho de arquivo inválido.'; end if;
   insert into documentos (candidato_id, requisito, caminho, nome_arquivo) values (c.id, p_req, p_caminho, p_nome)
@@ -371,11 +380,11 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select (valor)::text::int from config where chave = 'minutos_teste'), 15)
 $$;
 
-create or replace function public.iniciar_teste() returns timestamptz
+create or replace function public.iniciar_teste(p_turma uuid) returns timestamptz
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; v timestamptz;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   insert into testes (candidato_id) values (c.id) on conflict do nothing;
   update testes set iniciado_em = coalesce(iniciado_em, now()) where candidato_id = c.id returning iniciado_em into v;
@@ -396,11 +405,11 @@ begin
 end $$;
 revoke all on function public._teste_aberto(uuid) from public, anon, authenticated;
 
-create or replace function public.enviar_parte_a(p_texto text, p_natureza text, p_fato text, p_checks int[]) returns numeric
+create or replace function public.enviar_parte_a(p_turma uuid, p_texto text, p_natureza text, p_fato text, p_checks int[]) returns numeric
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; t testes; g_nat text; g_chk int[]; v numeric := 0; i int;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   t := _teste_aberto(c.id);
   if t.a_enviado_em is not null then raise exception 'A parte A já foi enviada.'; end if;
@@ -416,11 +425,11 @@ begin
   return v;
 end $$;
 
-create or replace function public.enviar_parte_b(p jsonb) returns numeric
+create or replace function public.enviar_parte_b(p_turma uuid, p jsonb) returns numeric
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; t testes; g jsonb; v numeric := 0; i int;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   t := _teste_aberto(c.id);
   if t.b_enviado_em is not null then raise exception 'A parte B já foi enviada.'; end if;
@@ -435,11 +444,11 @@ begin
   return v;
 end $$;
 
-create or replace function public.enviar_parte_c(p jsonb) returns numeric
+create or replace function public.enviar_parte_c(p_turma uuid, p jsonb) returns numeric
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; t testes; g jsonb; v numeric := 0;
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   t := _teste_aberto(c.id);
   if t.c_enviado_em is not null then raise exception 'A parte C já foi enviada.'; end if;
@@ -453,14 +462,14 @@ begin
 end $$;
 
 -- horários livres (o candidato não vê quem ocupou os outros)
-create or replace function public.horarios_disponiveis()
+create or replace function public.horarios_disponiveis(p_turma uuid)
 returns table (id uuid, inicio timestamptz, meu boolean)
 language sql stable security definer set search_path = public as $$
-  select h.id, h.inicio, (h.candidato_id is not null and h.candidato_id = (select id from meu_candidato()))
+  select h.id, h.inicio, (h.candidato_id is not null and h.candidato_id = (select id from meu_candidato(p_turma)))
   from horarios h
-  where h.turma_id = turma_ativa_id()
+  where h.turma_id = p_turma
     and h.inicio > now()
-    and (h.candidato_id is null or h.candidato_id = (select id from meu_candidato()))
+    and (h.candidato_id is null or h.candidato_id = (select id from meu_candidato(p_turma)))
   order by h.inicio
 $$;
 
@@ -468,11 +477,11 @@ create or replace function public.agendar_entrevista(p_horario uuid) returns tim
 language plpgsql security definer set search_path = public as $$
 declare c candidatos; h horarios;
 begin
-  select * into c from meu_candidato();
+  select * into h from horarios where id = p_horario for update;
+  if not found or h.inicio <= now() then raise exception 'Horário indisponível.'; end if;
+  select * into c from meu_candidato(h.turma_id);
   if c.id is null then raise exception 'Faça a inscrição primeiro.'; end if;
   if c.pre_status is distinct from 'apto' then raise exception 'O agendamento abre depois da pré-qualificação.'; end if;
-  select * into h from horarios where id = p_horario and turma_id = c.turma_id for update;
-  if not found or h.inicio <= now() then raise exception 'Horário indisponível.'; end if;
   if h.candidato_id is not null and h.candidato_id <> c.id then raise exception 'Este horário acabou de ser escolhido por outra pessoa.'; end if;
   update horarios set candidato_id = null where candidato_id = c.id and id <> p_horario;
   update horarios set candidato_id = c.id where id = p_horario;
@@ -481,11 +490,11 @@ begin
 end $$;
 
 -- resultado final para o candidato (só depois de publicado)
-create or replace function public.meu_resultado() returns text
+create or replace function public.meu_resultado(p_turma uuid) returns text
 language plpgsql stable security definer set search_path = public as $$
 declare c candidatos; t turmas; e entrevistas; n int[];
 begin
-  select * into c from meu_candidato();
+  select * into c from meu_candidato(p_turma);
   if c.id is null then return null; end if;
   select * into t from turmas where id = c.turma_id;
   if not t.resultado_publicado then return null; end if;
@@ -541,13 +550,14 @@ end $$;
 
 -- permissões das funções
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function public.eh_cis(), public.eh_avaliador(), public.turma_ativa_id(), public.meu_candidato(),
-  public.salvar_inscricao(jsonb), public.salvar_declaracoes(jsonb), public.registrar_documento(text,text,text),
-  public.minutos_teste(), public.iniciar_teste(), public.enviar_parte_a(text,text,text,int[]), public.enviar_parte_b(jsonb),
-  public.enviar_parte_c(jsonb), public.horarios_disponiveis(), public.agendar_entrevista(uuid), public.meu_resultado(),
+grant execute on function public.eh_cis(), public.eh_avaliador(), public.meu_candidato(uuid),
+  public.salvar_inscricao(jsonb), public.salvar_declaracoes(uuid,jsonb), public.registrar_documento(uuid,text,text,text),
+  public.minutos_teste(), public.iniciar_teste(uuid), public.enviar_parte_a(uuid,text,text,text,int[]), public.enviar_parte_b(uuid,jsonb),
+  public.enviar_parte_c(uuid,jsonb), public.horarios_disponiveis(uuid), public.agendar_entrevista(uuid), public.meu_resultado(uuid),
   public.definir_perfil(text,text,text), public.avalia(uuid)
   to authenticated;
-grant execute on function public.turma_ativa_id(), public.minutos_teste() to anon;
+grant execute on function public.minutos_teste() to anon;
+drop function if exists public.turma_ativa_id();
 
 -- ---------------------------------------------------------------------
 -- Visão para a CIS: um candidato por linha, com notas (exportável)
@@ -597,7 +607,7 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
 create or replace function public.pode_ouvir_audio() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from testes t join candidatos c on c.id = t.candidato_id
-                 where c.user_id = auth.uid() and c.turma_id = turma_ativa_id()
+                 where c.user_id = auth.uid()
                    and t.iniciado_em is not null and t.a_enviado_em is null
                    and now() <= t.iniciado_em + make_interval(mins => minutos_teste() + 1))
 $$;
