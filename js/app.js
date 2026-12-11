@@ -1,0 +1,604 @@
+// Processo seletivo CISCAD – página real (GitHub Pages + Supabase)
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, AUDIO_URL, AUDIO_SEGUNDOS, OFICIO_URL, CARTILHA_URL } from './config.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const TZ = 'America/Sao_Paulo';
+
+/* ======================= conteúdo fixo ======================= */
+const PAPEIS = ['Gestor operacional', 'Ponto focal institucional', 'Administrador funcional (GSO)', 'Facilitador local', 'Suporte local (Nível 2)'];
+const NENHUM = 'Nenhum destes papéis';
+const FORMAS = ['Experiência como docente, instrutor ou multiplicador', 'Formação ou curso específico de docência (licenciatura, pedagogia, formação de instrutores)', 'Curso Docência e Segurança Pública: Noções Básicas (EaD Senasp, 30 h) ou equivalente, de mesmo tema e carga horária igual ou maior'];
+const REQS = [
+  { k: 'cadoc', t: '14.1 CADOC concluído', d: 'Certificado do EaD Senasp', up: 1 },
+  { k: 'ensino', t: '14.2 Preparo para ensinar', d: 'Escolha a forma de comprovação e envie o documento: declaração da instituição, diploma ou certificado', up: 1 },
+  { k: 'oficio', t: '14.3 e 14.4 Vínculo e anuência da chefia', d: 'Ofício de indicação assinado pela chefia, no modelo do curso (um ofício pode relacionar vários indicados, em tabela): papéis, liberação integral e autorização para atuar na equipe local', up: 1 },
+  { k: 'at', t: '14.5 Cadastro no Ambiente de Treinamento', d: 'Faça o pré-cadastro no Ambiente de Treinamento e envie para aprovação. A CIS/Sinesp confere pelo CPF; não precisa enviar arquivo.', up: 0 },
+  { k: 'cel', t: '14.6 Smartphone compatível', d: 'Declaração nesta página, com sistema e versão', up: 0 },
+  { k: 'equip', t: '14.7 Computador, câmera e conexão', d: 'Só na execução mediada por tecnologia; declaração nesta página', up: 0, med: 1 }];
+const DIMS = [
+  { k: 'com', t: 'Comunicação', q: ['Apresente-se e conte como a sua central funciona hoje e como vai funcionar com o Sinesp CAD.', 'Explique, como faria para um atendente recém-chegado, como um chamado é registrado hoje na sua central, mesmo que seja em papel ou planilha.', 'Conte uma situação em que você orientou um colega com dificuldade em um sistema ou procedimento.'] },
+  { k: 'dig', t: 'Habilidade digital', q: ['Que sistemas ou ferramentas você usa no dia a dia e como costuma aprender um sistema novo?', 'Um colega diz que não consegue entrar em um sistema. Quais seriam as suas primeiras verificações?', 'Compartilhe a tela, abra a página do processo seletivo e localize o seu resultado no teste.'] },
+  { k: 'disp', t: 'Disponibilidade para o papel', q: ['Quais papéis você vai exercer na equipe local e o que espera fazer depois do curso?', 'Como está organizada a sua liberação para o curso e para atuar depois? Você acumula escala ou chefia?', 'Quem mais compõe ou vai compor a equipe local da sua instituição?'] }];
+const ROLES = [
+  { p: PAPEIS[0], ic: 'fa-sitemap', d: 'Traduz as regras de funcionamento da central em configurações do sistema e acompanha a operação.' },
+  { p: PAPEIS[1], ic: 'fa-handshake', d: 'Referência técnica do Sinesp CAD junto à Senasp e às unidades locais ou aos municípios geridos.' },
+  { p: PAPEIS[2], ic: 'fa-sliders', d: 'Configura e mantém a estrutura da central. Como GSO, designa vinculadores e vincula usuários aos sistemas.' },
+  { p: PAPEIS[3], ic: 'fa-chalkboard-user', d: 'Treina atendentes, despachantes, supervisores e Operadores Sinesp+ de forma padronizada.' },
+  { p: PAPEIS[4], ic: 'fa-headset', d: 'Atende as dúvidas da operação diária, diagnostica problemas e escala o que não resolve.' }];
+const NENH = 'Nenhuma dessas';
+const SIS_ADM = [['Cadastrar usuários e perfis de acesso', 'fa-user-gear'], ['Configurar tabelas, parâmetros ou cadastros', 'fa-sliders'], ['Dar suporte a colegas e acionar o suporte técnico', 'fa-headset'], ['Treinar colegas no uso de um sistema', 'fa-chalkboard-user'], ['Participar da implantação de um sistema', 'fa-rocket'], [NENH, 'fa-ban']];
+const NIV = ['Não uso', 'Básico', 'Intermediário', 'Avançado'];
+const DIG = [
+  { k: 'texto', ic: 'fa-file-word', t: 'Editor de texto', ex: 'Word, Google Docs, LibreOffice', h: ['Digitar, salvar e imprimir documentos', 'Usar estilos, tabelas, cabeçalho, revisão e gerar PDF', 'Criar modelos, sumário automático e mala direta'] },
+  { k: 'planilha', ic: 'fa-file-excel', t: 'Planilha', ex: 'Excel, Google Planilhas', h: ['Digitar e formatar dados', 'Filtrar, ordenar e usar fórmulas simples, como SOMA e CONT.SE', 'Usar PROCV ou PROCX, tabela dinâmica e gráficos'] },
+  { k: 'apres', ic: 'fa-file-powerpoint', t: 'Apresentações', ex: 'PowerPoint, Google Apresentações', h: ['Editar slides prontos', 'Montar uma apresentação com imagens e gráficos', 'Criar modelos próprios e apresentar com segurança'] },
+  { k: 'com', ic: 'fa-envelope', t: 'E-mail, agenda e videoconferência', ex: 'Outlook, Gmail, Teams, Meet', h: ['Enviar e responder mensagens', 'Organizar pastas, anexar arquivos e agendar reuniões', 'Conduzir reuniões on-line, compartilhar tela e gravar'] },
+  { k: 'nuvem', ic: 'fa-cloud', t: 'Arquivos e nuvem', ex: 'Google Drive, OneDrive, pastas da rede', h: ['Abrir e salvar arquivos', 'Organizar pastas e compartilhar com permissões', 'Editar em conjunto e recuperar versões anteriores'] },
+  { k: 'ia', ic: 'fa-wand-magic-sparkles', t: 'Inteligência artificial', ex: 'ChatGPT, Gemini, Copilot, Claude', h: ['Fazer perguntas simples', 'Redigir, resumir e revisar textos de trabalho', 'Analisar dados ou montar rotinas com IA, conferindo o resultado'] },
+  { k: 'mapas', ic: 'fa-map-location-dot', t: 'Mapas digitais', ex: 'Google Maps, Google Earth, Waze', h: ['Buscar um endereço', 'Traçar rotas, usar coordenadas e Street View', 'Marcar pontos, medir distâncias e usar camadas'] },
+  { k: 'cel', ic: 'fa-mobile-screen', t: 'Celular e aplicativos', ex: 'Android ou iOS', h: ['Usar mensagens e ligações', 'Instalar e configurar aplicativos e permissões', 'Resolver problemas do aparelho e ajudar colegas'] }];
+const CHEF_TXT = 'O perfil do aluno no PPC (item 7.3) prevê, preferencialmente, que o indicado não exerça cargo de chefia que limite a disponibilidade para a execução. E o item 14.4 exige que a chefia o libere de forma integral e exclusiva durante o curso, sem acúmulo de atividades de serviço. A inscrição segue, mas a disponibilidade será avaliada na conferência e na entrevista.';
+const AMB = 'https://treinasinespseguranca.serpro.gov.br', VID = 'https://sinespdrive.mj.gov.br/index.php/s/PreCadastroSinesp';
+const PRE_PASSOS = ['Acesse o Ambiente de Treinamento: <a href="' + AMB + '" target="_blank" rel="noopener">treinasinespseguranca.serpro.gov.br</a>.', 'Clique em "Faça seu cadastro aqui".', 'Use o acesso integrado do gov.br e identifique-se com o seu CPF.', 'Aceite o Termo de Uso e o Aviso de Privacidade.', 'Clique em "Tentar de outra forma".', 'Preencha exatamente com os parâmetros do ambiente de homologação e treinamento: <b>Nome da mãe:</b> Mamãe · <b>Ano:</b> 1980 · <b>Mês:</b> Janeiro · <b>Dia:</b> 01.', 'Clique em "Continuar".', 'Escolha a verificação por e-mail ou por celular, digite o código recebido e prossiga.', 'Cadastre uma senha de acesso e conclua a etapa inicial.', 'Acesse de novo o Ambiente de Treinamento, repita os passos iniciais com a nova senha, confirme o e-mail, preencha o formulário de pré-cadastro e envie para aprovação.'];
+
+/* teste – parte A */
+const NATS = ['Acidente de Trânsito', 'Furto de Veículo', 'Incêndio Em Veículo', 'Perturbação do Sossego', 'Resgate de Pessoa'];
+const CHKS = [['fa-person', 'O Autor do fato está no local?'], ['fa-gun', 'O Autor do fato está armado?'], ['fa-user-injured', 'Há feridos com risco de morte?'], ['fa-users', 'Há risco de tumulto?'], ['fa-person-falling-burst', 'Fato está relacionado à Lei Maria da Penha?']];
+/* teste – parte B (o gabarito fica no banco) */
+const PTS = [[90, 60], [300, 52], [520, 120], [380, 230], [200, 100], [90, 180], [262, 168], [520, 250], [110, 300], [300, 330], [470, 345], [200, 370]];
+const AREAS = [{ n: 'Região Norte', c: '#3b82c4', p: [[0, 0], [600, 0], [600, 150], [0, 130]] }, { n: 'Região Centro', c: '#d9a400', p: [[0, 130], [600, 150], [600, 280], [0, 265]] }, { n: 'Região Sul', c: '#2e9d5b', p: [[0, 265], [600, 280], [600, 400], [0, 400]] }];
+const UNITS = [{ n: 'UR-01', x: 480, y: 70 }, { n: 'UR-02', x: 140, y: 210 }, { n: 'UR-03', x: 430, y: 330 }];
+const lon = x => (-40.3450 + x * 0.00003).toFixed(4), lat = y => (-20.3100 - y * 0.00003).toFixed(4);
+const CHAM = [
+  'Rua das Acácias, esquina com a Av. Beira-Rio.',
+  'Em frente à Praça da Matriz, do lado da igreja.',
+  'Na Rua Projetada, depois do cruzamento com a Rua das Acácias, antes de chegar na Escola Municipal. Do lado do rio.',
+  'Atrás do posto de combustível, ao lado do Terminal Rodoviário.'];
+/* teste – parte C: planilha fictícia gerada com semente fixa */
+const BAIRROS = ['Centro', 'Santa Luzia', 'Jardim América', 'Vila Nova', 'Bela Vista', 'Não Informado'];
+const MOT = ['-', 'Outros', 'Boletim de Ocorrência', 'Prevenção encerrada', 'Atendida pelo SAMU', 'Averiguação Policial sem Alteração'];
+const MES = ['Jan', 'Feb', 'Mar'];
+const PLAN = (() => { let s = 20270301; const r = n => { s = s * 16807 % 2147483647; return s % n }; const out = []; for (let i = 0; i < 120; i++) { const m = r(3), d = r(28) + 1, h = r(24), mi = r(60), se = r(60), ms = r(1000); const loc = new Date(Date.UTC(2027, m, d, h, mi, se) - 3 * 3600e3); const p = n => String(n).padStart(2, '0'); const prot = 'CIDES' + loc.getUTCFullYear() + p(loc.getUTCMonth() + 1) + p(loc.getUTCDate()) + p(loc.getUTCHours()) + p(loc.getUTCMinutes()) + p(loc.getUTCSeconds()) + '-' + (r(30) + 1) + '-OC-' + ['CBM', 'PM', 'GM'][r(3)]; out.push({ m, d, ts: Date.UTC(2027, m, d, h, mi, se, ms), data: `${MES[m]} ${p(d)}, 2027 @ ${p(h)}:${p(mi)}:${p(se)}.${String(ms).padStart(3, '0')}`, bairro: BAIRROS[r(6)], nat: NATS[r(5)], prot, mot: MOT[r(6)] }) } return out.sort((a, b) => b.ts - a.ts) })();
+const qcsv = v => '"' + String(v).replace(/"/g, '""') + '"';
+const CSV = ['dataHoraRegistroChamadoUTC,bairro,naturezaInicialDescricao,nrProtocolo,motivoFinalizacaoDescricao', ...PLAN.map(o => [o.data, o.bairro, o.nat, o.prot, o.mot].map(qcsv).join(','))].join('\n');
+
+/* ======================= estado ======================= */
+const G = { user: null, perfil: null, turma: null, inst: [], minutos: 15, step: 0, me: null, slotsCand: [], resultado: null,
+  cands: [], sel: null, horarios: [], equipe: [], gab: {}, recovery: false, authTab: 'entrar' };
+
+/* ======================= utilidades ======================= */
+const fmt = d => { const [y, m, dd] = String(d || '').split('-'); return dd ? `${dd}/${m}/${y}` : (d || '') };
+const fmtDT = iso => iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+const dayKey = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ });
+const hourOf = iso => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const mmss = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+const cpfFmt = v => String(v || '').replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+const pill = (s, t) => `<span class="pill ${s === 'apto' ? 'ok' : s === 'inapto' ? 'no' : s ? 'wait' : 'idle'}">${esc(t || ({ apto: 'Apto', inapto: 'Inapto', pendencia: 'Pendência' }[s] || 'Aguardando'))}</span>`;
+let toastT = null;
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true }, err ? 7000 : 3500) }
+const errMsg = e => (e && (e.message || e.error_description)) || String(e);
+async function run(fn, okMsg) { try { const r = await fn(); if (okMsg) toast(okMsg); return r } catch (e) { console.error(e); toast(errMsg(e), true); throw e } }
+const must = ({ data, error }) => { if (error) throw error; return data };
+const TMR = new Set(); function sI(f, t) { const id = setInterval(f, t); TMR.add(id); return id }
+function stopAll() { TMR.forEach(i => clearInterval(i)); TMR.clear(); try { curAudio && curAudio.pause() } catch (e) { } curAudio = null }
+let curAudio = null;
+function download(name, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1000) }
+const reqList = () => REQS.filter(r => !r.med || (G.turma && G.turma.forma !== 'Presencial'));
+
+/* ======================= mapeamento banco ⇄ tela ======================= */
+function blank() {
+  return { id: null, nome: '', cpf: '', email: G.user?.email || '', tel: '', cargo: '', matricula: '', inst: '', unidade: '', mun: '', chefe: '', chefeEmail: '', papeis: [], chefia: '', disp: '', sit: '', sisAtual: '', tempo: '', sisAdm: [], digUso: '', chefiaCiente: false, plano: '', formaEnsino: '', inscrito: false,
+    docs: {}, docPath: {}, decl: { so: '', ver: '', equip: false, pre: false }, conf: {}, teste: { t0: null, a: null, aOk: null, aDesc: 0, b: null, c: null }, pre: '', motivo: '', slot: '', slotId: null, avaliador: null, ficha: { com: '', dig: '', disp: '', j: {} } };
+}
+function toC(r, t, docs = [], confs = [], ent = null, hor = null) {
+  const c = blank();
+  Object.assign(c, { id: r.id, nome: r.nome, cpf: cpfFmt(r.cpf), email: r.email, tel: r.telefone, cargo: r.cargo, matricula: r.matricula || '', inst: r.instituicao, unidade: r.unidade, mun: r.municipio, chefe: r.chefe, chefeEmail: r.chefe_email,
+    papeis: r.papeis || [], chefia: r.chefia || '', chefiaCiente: !!r.chefia_ciente, disp: r.disponibilidade || '', sit: r.situacao_central || '', sisAtual: r.registro_atual || '', tempo: r.experiencia_despacho || '',
+    digUso: r.uso_ferramentas || '', sisAdm: r.ja_fez || [], plano: r.plano || '', formaEnsino: r.forma_ensino || '', inscrito: true, inscritoEm: r.inscrito_em,
+    decl: { so: r.decl_so || '', ver: r.decl_versao || '', equip: !!r.decl_equip, pre: !!r.decl_pre_cadastro }, pre: r.pre_status || '', motivo: r.pre_motivo || '' });
+  DIG.forEach(d => { c['dg_' + d.k] = (r.habilidades || {})[d.k] || '' });
+  docs.forEach(d => { c.docs[d.requisito] = d.nome_arquivo; c.docPath[d.requisito] = d.caminho });
+  confs.forEach(x => { if (x.conferido) c.conf[x.requisito] = 1 });
+  if (t) c.teste = { t0: t.iniciado_em ? Date.parse(t.iniciado_em) : null, a: t.a_enviado_em ? (t.a_texto || '') : null, aNat: t.a_natureza, aFato: t.a_fato, aChk: t.a_checks, aAuto: t.a_auto == null ? null : +t.a_auto, aOk: t.a_elementos, aDesc: +t.a_desconto || 0, b: t.b_enviado_em ? +t.b_pontos : null, c: t.c_enviado_em ? +t.c_pontos : null };
+  if (ent) c.ficha = { com: ent.niveis?.com ?? '', dig: ent.niveis?.dig ?? '', disp: ent.niveis?.disp ?? '', j: ent.justificativas || {} };
+  if (hor) { c.slot = hor.inicio; c.slotId = hor.id; c.avaliador = hor.avaliador_id }
+  return c;
+}
+const scoreA = c => c.teste.aOk ? Math.max(0, Math.round((c.teste.aOk.reduce((a, b) => a + b, 0) * 6 + (c.teste.aAuto || 0) - (+c.teste.aDesc || 0)) * 10) / 10) : null;
+const total = c => { const a = scoreA(c); if (a == null || c.teste.b == null || c.teste.c == null) return null; return Math.round((a + c.teste.b + c.teste.c) * 10) / 10 };
+const docsOk = c => reqList().every(r => c.conf[r.k]);
+const docsSent = c => reqList().filter(r => r.up ? c.docs[r.k] && (r.k !== 'ensino' || c.formaEnsino) : r.k === 'at' ? c.decl.pre : r.k === 'cel' ? c.decl.so && c.decl.ver : c.decl.equip).length;
+const fichaRes = c => { const v = ['com', 'dig', 'disp'].map(k => c.ficha[k]); if (v.some(x => x === '' || x == null)) return ''; const n = v.map(Number); return n.includes(0) || n.reduce((a, b) => a + b, 0) < 4 ? 'inapto' : 'apto' };
+const finalRes = c => c.pre === 'inapto' ? 'inapto' : c.pre !== 'apto' ? '' : fichaRes(c);
+
+/* ======================= carga de dados ======================= */
+async function loadBase() {
+  const t = must(await sb.from('turmas').select('*').eq('ativa', true).maybeSingle());
+  G.turma = t;
+  G.inst = t ? must(await sb.from('instituicoes').select('id,nome').eq('turma_id', t.id).order('nome')) : [];
+  const cfg = must(await sb.from('config').select('valor').eq('chave', 'minutos_teste').maybeSingle());
+  G.minutos = cfg ? +cfg.valor : 15;
+}
+async function loadPerfil() {
+  G.perfil = null; if (!G.user) return;
+  const p = must(await sb.from('perfis').select('papel,nome').eq('user_id', G.user.id).maybeSingle());
+  G.perfil = p ? p.papel : null; G.perfilNome = p?.nome;
+}
+async function loadCand() {
+  const r = must(await sb.from('candidatos').select('*').eq('user_id', G.user.id).eq('turma_id', G.turma.id).maybeSingle());
+  if (!r) { G.me = blank(); return }
+  const [t, docs, confs] = await Promise.all([
+    sb.from('testes').select('*').eq('candidato_id', r.id).maybeSingle().then(must),
+    sb.from('documentos').select('*').eq('candidato_id', r.id).then(must),
+    sb.from('conferencias').select('*').eq('candidato_id', r.id).then(must)]);
+  G.me = toC(r, t, docs, confs);
+  G.slotsCand = must(await sb.rpc('horarios_disponiveis'));
+  const meu = G.slotsCand.find(s => s.meu); if (meu) { G.me.slot = meu.inicio; G.me.slotId = meu.id }
+  G.resultado = must(await sb.rpc('meu_resultado'));
+}
+async function loadEquipe() {
+  const tid = G.turma.id;
+  const [cands, testes, docs, confs, ents, hors] = await Promise.all([
+    sb.from('candidatos').select('*').eq('turma_id', tid).order('nome').then(must),
+    sb.from('testes').select('*').then(must),
+    sb.from('documentos').select('*').then(must),
+    sb.from('conferencias').select('*').then(must),
+    sb.from('entrevistas').select('*').then(must),
+    sb.from('horarios').select('*').eq('turma_id', tid).order('inicio').then(must)]);
+  G.horarios = hors;
+  G.cands = cands.map(r => toC(r, testes.find(t => t.candidato_id === r.id), docs.filter(d => d.candidato_id === r.id), confs.filter(x => x.candidato_id === r.id), ents.find(e => e.candidato_id === r.id), hors.find(h => h.candidato_id === r.id)));
+  if (G.perfil === 'cis') {
+    G.equipe = must(await sb.from('perfis').select('*').order('papel').order('email'));
+    const gab = must(await sb.from('gabarito').select('*'));
+    G.gab = Object.fromEntries(gab.map(g => [g.chave, g.valor]));
+  }
+  if (!G.cands.some(c => c.id === G.sel)) G.sel = G.cands[0]?.id || null;
+}
+async function reload() {
+  if (G.perfil) await loadEquipe(); else await loadCand();
+  render();
+}
+
+/* ======================= cabeçalho e login ======================= */
+function head() {
+  const t = G.turma;
+  $('#turmaLine').textContent = t ? `${t.nome} · ${t.forma} · ${fmt(t.inicio)} a ${fmt(t.fim)} · ${t.vagas} vagas · inscrições até ${fmt(t.inscricoes_ate)}` : 'Nenhuma turma aberta no momento.';
+  $('#who').hidden = !G.user;
+  if (G.user) $('#whoTxt').textContent = `${G.user.email}${G.perfil === 'cis' ? ' · CIS/Sinesp' : G.perfil === 'avaliador' ? ' · Avaliador' : ''}`;
+}
+function authView() {
+  stopAll();
+  const tab = G.recovery ? 'nova' : G.authTab;
+  $('#app').innerHTML = `<section class="card auth"><h2>${tab === 'nova' ? 'Nova senha' : 'Acesse a página'}</h2>
+<p class="lead">${tab === 'nova' ? 'Digite a nova senha da sua conta.' : 'Use o seu e-mail institucional. Candidatos e equipe da CIS/Sinesp entram pelo mesmo lugar.'}</p>
+${tab === 'nova' ? '' : `<div class="tabs seg" role="group" aria-label="Acesso">${[['entrar', 'Entrar'], ['criar', 'Criar conta'], ['esqueci', 'Esqueci a senha']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`}
+<form id="fAuth" class="grid" style="grid-template-columns:1fr">
+${tab !== 'nova' ? '<label>E-mail<input type="email" id="aEmail" autocomplete="email" required></label>' : ''}
+${tab !== 'esqueci' ? `<label>Senha<input type="password" id="aPass" minlength="8" autocomplete="${tab === 'entrar' ? 'current-password' : 'new-password'}" required></label>` : ''}
+${tab === 'criar' || tab === 'nova' ? '<label>Repita a senha<input type="password" id="aPass2" minlength="8" autocomplete="new-password" required></label><p class="note" style="margin:0">Mínimo de 8 caracteres.</p>' : ''}
+<div class="row"><button class="btn red">${{ entrar: 'Entrar', criar: 'Criar conta', esqueci: 'Enviar link para trocar a senha', nova: 'Salvar nova senha' }[tab]}</button></div></form></section>`;
+  $$('[data-tab]').forEach(b => b.onclick = () => { G.authTab = b.dataset.tab; authView() });
+  $('#fAuth').onsubmit = async e => {
+    e.preventDefault(); const f = e.target; f.classList.add('busy');
+    const email = $('#aEmail')?.value.trim(), pass = $('#aPass')?.value, pass2 = $('#aPass2')?.value;
+    const back = location.origin + location.pathname;
+    try {
+      if ((tab === 'criar' || tab === 'nova') && pass !== pass2) throw new Error('As senhas não conferem.');
+      if (tab === 'entrar') must(await sb.auth.signInWithPassword({ email, password: pass }));
+      else if (tab === 'criar') { const d = must(await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: back } })); if (!d.session) { toast('Conta criada. Abra o e-mail de confirmação que enviamos e depois entre com a sua senha.'); G.authTab = 'entrar'; authView(); return } }
+      else if (tab === 'esqueci') { must(await sb.auth.resetPasswordForEmail(email, { redirectTo: back })); toast('Se o e-mail estiver cadastrado, você vai receber um link para trocar a senha.'); return }
+      else if (tab === 'nova') { must(await sb.auth.updateUser({ password: pass })); G.recovery = false; toast('Senha atualizada.'); await start(); }
+    } catch (err) { toast(traduz(errMsg(err)), true) } finally { f.classList.remove('busy') }
+  };
+}
+const traduz = m => ({ 'Invalid login credentials': 'E-mail ou senha incorretos.', 'Email not confirmed': 'Confirme o e-mail pelo link que enviamos antes de entrar.', 'User already registered': 'Já existe conta com este e-mail. Use "Entrar" ou "Esqueci a senha".' }[m] || m);
+
+/* ======================= visão do candidato ======================= */
+const STEPS = ['Inscrição', 'Documentos', 'Teste', 'Entrevista', 'Resultado'];
+function stepState(i) { const c = G.me; return [c.inscrito, c.inscrito && docsSent(c) === reqList().length, c.teste.a !== null && c.teste.b !== null && c.teste.c !== null, !!c.slot, G.resultado != null][i] }
+function cand() {
+  const c = G.me;
+  if (!c.inscrito) G.step = 0;
+  const strip = `<nav class="steps" aria-label="Etapas">${STEPS.map((s, i) => `<button data-step="${i}" class="${stepState(i) ? 'done' : 'todo'}" aria-current="${G.step === i}" ${!c.inscrito && i ? 'disabled' : ''}><b>${i + 1}. ${s}</b><span>${stepState(i) ? 'Concluído' : 'Pendente'}</span></button>`).join('')}</nav>`;
+  $('#app').innerHTML = strip + [insc, docs, teste, entrev, resul][G.step](c);
+  bindCand();
+}
+const chips = (name, arr, v) => `<div class="chips" role="radiogroup">${arr.map(o => { const [t, ic] = Array.isArray(o) ? o : [o, '']; return `<label class="chip"><input type="radio" name="${name}" value="${esc(t)}" ${v === t ? 'checked' : ''}><span>${ic ? `<i class="fas ${ic}"></i>` : ''}${esc(t)}</span></label>` }).join('')}</div>`;
+const chipsM = (name, arr, v) => `<div class="chips" role="group">${arr.map(([t, ic]) => `<label class="chip"><input type="checkbox" name="${name}" value="${esc(t)}" ${(v || []).includes(t) ? 'checked' : ''}><span><i class="fas ${ic}"></i>${esc(t)}</span></label>`).join('')}</div>`;
+const INSC_REQ = ['nome', 'cpf', 'email', 'tel', 'cargo', 'inst', 'unidade', 'mun', 'chefe', 'chefeEmail'];
+const INSC_RAD = ['chefia', 'disp', 'sit', 'sisAtual', 'tempo', ...DIG.map(d => 'dg_' + d.k)];
+const INSC_MUL = ['sisAdm'];
+const digHint = (d, v) => { const i = NIV.indexOf(v); return i > 0 ? d.h[i - 1] : i === 0 ? 'Não usa no trabalho' : 'Escolha o nível' };
+const prazoOk = () => G.turma && new Date().toLocaleDateString('en-CA', { timeZone: TZ }) <= G.turma.inscricoes_ate;
+function insc(c) {
+  const aberto = prazoOk();
+  return `<section class="card"><h2>Inscrição</h2><p class="lead">Preencha com os dados de quem foi indicado pela instituição. O curso forma a equipe local que vai implantar e sustentar o Sinesp CAD: não é preciso já conhecer o sistema.</p>
+${aberto ? '' : `<p class="pill no">As inscrições desta turma terminaram em ${fmt(G.turma.inscricoes_ate)}.${c.inscrito ? ' Os dados abaixo não podem mais ser alterados.' : ''}</p>`}
+<div class="prog"><div class="pbar"><i id="pFill"></i></div><span id="pTxt" class="note">0 de 0 itens</span></div>
+<form id="fInsc" ${aberto ? '' : 'inert'}>
+<div class="sec"><h3><i class="fas fa-id-card"></i> Quem é você</h3><div class="grid">
+<label>Nome completo<input type="text" id="nome" value="${esc(c.nome)}" autocomplete="name"></label>
+<label>CPF<input type="text" id="cpf" inputmode="numeric" value="${esc(c.cpf)}" placeholder="000.000.000-00" maxlength="14"></label>
+<label>E-mail institucional<input type="email" id="email" value="${esc(c.email)}"></label>
+<label>Telefone com DDD<input type="text" id="tel" inputmode="tel" value="${esc(c.tel)}" placeholder="(00) 00000-0000" maxlength="15"></label>
+<label>Cargo, posto ou graduação<input type="text" id="cargo" value="${esc(c.cargo)}"></label>
+<label>Matrícula funcional <span class="note">(opcional)</span><input type="text" id="matricula" value="${esc(c.matricula)}"></label>
+</div></div>
+<div class="sec"><h3><i class="fas fa-building-shield"></i> Sua instituição</h3><div class="grid">
+<label>Instituição<select id="inst"><option value="">Escolha</option>${G.inst.map(o => `<option ${c.inst === o.nome ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</select>${G.inst.length ? '' : '<small class="note">A lista de instituições ainda não foi aberta pela CIS/Sinesp.</small>'}</label>
+<label>Unidade de lotação<input type="text" id="unidade" value="${esc(c.unidade)}" placeholder="Ex.: central de operações"></label>
+<label>Município e UF<input type="text" id="mun" value="${esc(c.mun)}" placeholder="Ex.: Vitória/ES"></label>
+<label>Chefia que assina a indicação<input type="text" id="chefe" value="${esc(c.chefe)}" placeholder="Nome e cargo"></label>
+<label class="full">E-mail da chefia<input type="email" id="chefeEmail" value="${esc(c.chefeEmail)}"></label>
+</div></div>
+<div class="sec"><h3><i class="fas fa-people-group"></i> Seu papel na equipe local</h3>
+<p class="note" style="margin:0 0 10px">Marque todos os papéis que você vai exercer. É comum acumular mais de um.</p>
+<div class="roles">${ROLES.map(r => `<label class="role"><input type="checkbox" name="papel" value="${esc(r.p)}" ${c.papeis.includes(r.p) ? 'checked' : ''}><span class="rc"><i class="fas ${r.ic}"></i><b>${esc(r.p)}</b><small>${esc(r.d)}</small><em class="fas fa-circle-check"></em></span></label>`).join('')}
+<label class="role none"><input type="checkbox" name="papel" value="${NENHUM}" ${c.papeis.includes(NENHUM) ? 'checked' : ''}><span class="rc"><i class="fas fa-ban"></i><b>${NENHUM}</b><small>Não vou exercer nenhum dos papéis acima.</small><em class="fas fa-circle-check"></em></span></label></div>
+<p class="warnbox" id="papelWarn" ${c.papeis.includes(NENHUM) ? '' : 'hidden'}><i class="fas fa-triangle-exclamation"></i> O curso forma quem vai exercer esses papéis. Sem nenhum deles, a inscrição segue, mas o resultado da pré-qualificação será inapto.</p>
+<div class="grid" style="margin-top:14px"><div><label>Exerce cargo de chefia?</label>${chips('chefia', [['Sim', 'fa-user-tie'], ['Não', 'fa-user']], c.chefia)}
+<div class="warnbox amber" id="chefWarn" ${c.chefia === 'Sim' ? '' : 'hidden'}><p><i class="fas fa-circle-info"></i> ${CHEF_TXT}</p><label class="checks"><input type="checkbox" id="chefCi" ${c.chefiaCiente ? 'checked' : ''}> Estou ciente e confirmo que terei tempo para executar os papéis marcados.</label></div></div>
+<div><label>Disponibilidade para atuar depois do curso</label>${chips('disp', ['Integral, na implantação', 'Parcial, conciliando com a escala', 'Parcial, conciliando com a chefia', 'Ainda não definida'], c.disp)}</div></div></div>
+<div class="sec"><h3><i class="fas fa-laptop"></i> Suas habilidades digitais</h3>
+<p class="note" style="margin:0 0 10px">Vale para o trabalho e para a vida pessoal. Não há resposta certa: o curso usa estas ferramentas, e a resposta ajuda a CIS/Sinesp a preparar a turma. Ao escolher o nível, veja embaixo o que ele significa.</p>
+<div class="dig">${DIG.map(d => { const v = c['dg_' + d.k] || ''; return `<div class="dgrow"><div class="dgn"><i class="fas ${d.ic}"></i><div><b>${esc(d.t)}</b><small>${esc(d.ex)}</small></div></div><div>${chips('dg_' + d.k, NIV, v)}<small class="dgh" id="h_${d.k}">${esc(digHint(d, v))}</small></div></div>` }).join('')}</div>
+<label style="margin-top:12px">Para que você mais usa essas ferramentas? <span class="note">(opcional) Ex.: relatórios do serviço, escalas em planilha, apresentações de instrução.</span><textarea id="digUso" style="min-height:70px">${esc(c.digUso || '')}</textarea></label></div>
+<div class="sec"><h3><i class="fas fa-tower-broadcast"></i> Sua central e o Sinesp CAD</h3>
+<label>Situação da sua central</label>${chips('sit', [['Primeira central com sistema informatizado', 'fa-seedling'], ['Migrando de outro sistema para o Sinesp CAD', 'fa-right-left'], ['Já usa o Sinesp CAD e vai ampliar', 'fa-up-right-and-down-left-from-center'], ['Município Gestor, orientando municípios geridos', 'fa-diagram-project'], ['Central ainda em estruturação', 'fa-helmet-safety']], c.sit)}
+<label style="margin-top:12px">Como os chamados são registrados hoje</label>${chips('sisAtual', [['Papel ou planilha', 'fa-file-pen'], ['Sistema próprio do estado ou município', 'fa-server'], ['Outro sistema de atendimento e despacho', 'fa-desktop'], ['Sinesp CAD', 'fa-circle-check'], ['A central ainda não opera', 'fa-clock']], c.sisAtual)}
+<div class="grid" style="margin-top:12px"><div><label>Experiência em atendimento e despacho</label>${chips('tempo', ['Nenhuma', 'Menos de 1 ano', 'De 1 a 5 anos', 'Mais de 5 anos'], c.tempo)}</div></div>
+<label style="margin-top:12px">Além de usar, o que você já fez com algum sistema? <span class="note">Marque todos que se aplicam.</span></label>${chipsM('sisAdm', SIS_ADM, c.sisAdm)}
+<label style="margin-top:12px">Como pretende atuar na implantação e na sustentação do Sinesp CAD na sua instituição? <span class="note">(opcional)</span><textarea id="plano" style="min-height:90px">${esc(c.plano)}</textarea></label></div>
+<div class="row"><button class="btn red"><i class="fas fa-paper-plane"></i> ${c.inscrito ? 'Atualizar inscrição' : 'Confirmar inscrição'}</button>${c.inscrito ? `<span class="pill ok">Inscrição registrada em ${esc(fmtDT(c.inscritoEm))}</span>` : ''}<span id="msg" class="note" role="alert"></span></div>
+</form></section>`
+}
+function docs(c) {
+  return `<section class="card"><h2>Documentos e declarações</h2><p class="lead">Um item por requisito da seção 14 do PPC. Arquivos em PDF, JPG ou PNG, até 10 MB. Um arquivo novo substitui o anterior e volta para conferência.</p>
+${reqList().map(r => `<div class="req"><div><b>${esc(r.t)}</b><small>${esc(r.d)}</small></div><div>${
+  r.up ? `${r.k === 'ensino' ? `<div style="margin-bottom:8px">${FORMAS.map(f => `<label class="checks" style="font-weight:400"><input type="radio" name="forma" value="${esc(f)}" ${c.formaEnsino === f ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</div>` : ''}${r.k === 'oficio' ? `<a class="btn ghost" href="${OFICIO_URL}" download style="margin-bottom:8px;text-decoration:none;display:inline-flex;gap:6px;align-items:center"><i class="fas fa-file-word"></i> Baixar modelo de ofício (.docx)</a><br>` : ''}<input type="file" data-doc="${r.k}" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-label="${esc(r.t)}">${c.docs[r.k] ? `<small>Enviado: ${esc(c.docs[r.k])}</small>` : ''}`
+  : r.k === 'cel' ? `<div class="grid"><label>Sistema<select id="so"><option value="">Escolha</option>${['Android', 'iOS'].map(o => `<option ${c.decl.so === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label><label>Versão<input type="text" id="ver" value="${esc(c.decl.ver)}"></label></div>`
+  : r.k === 'equip' ? `<label class="checks"><input type="checkbox" id="equip" ${c.decl.equip ? 'checked' : ''}> Declaro dispor de computador com câmera, microfone e conexão estável</label>`
+  : r.k === 'at' ? preCad(c) : ''}</div><div>${c.conf[r.k] ? pill('apto', 'Conferido') : pill('', (r.up ? c.docs[r.k] : r.k === 'at' ? c.decl.pre : r.k === 'cel' ? c.decl.so && c.decl.ver : c.decl.equip) ? 'Em conferência' : 'Falta')}</div></div>`).join('')}
+${c.pre === 'pendencia' ? `<p class="pill no">Pendência: ${esc(c.motivo)}</p>` : ''}</section>`
+}
+const preCad = c => `<div class="pre"><div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap">
+<a class="btn" href="${AMB}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> Fazer o cadastro</a>
+<a class="btn ghost" href="${VID}" target="_blank" rel="noopener"><i class="fas fa-circle-play"></i> Vídeo de orientação</a>
+${CARTILHA_URL ? `<a class="btn ghost" href="${CARTILHA_URL}" download><i class="fas fa-file-pdf"></i> Baixar cartilha (PDF)</a>` : ''}</div>
+<details><summary><b>Passo a passo rápido</b></summary><ol>${PRE_PASSOS.map(x => `<li>${x}</li>`).join('')}</ol></details>
+<label class="checks" style="margin-top:8px"><input type="checkbox" id="preOk" ${c.decl.pre ? 'checked' : ''}> Já enviei o pré-cadastro para aprovação</label></div>`;
+
+function teste(c) {
+  const t = c.teste;
+  if (!t.t0) return `<section class="card intro"><h2>Teste prático de habilidades</h2>
+<p class="lead">Três partes em ${G.minutos} minutos no total, uma única tentativa por parte. Mínimo de 60 pontos no total, somado à conferência dos documentos.</p>
+<ul><li><b>A. Registro de chamado</b> (40 pontos, cerca de 2 minutos): ouvir um chamado e registrá-lo numa tela parecida com a do Sinesp CAD. O áudio toca uma só vez; use fone de ouvido.</li>
+<li><b>B. Leitura de mapa</b> (30 pontos, cerca de 5 minutos): localizar chamados no mapa e escolher a região de atuação e a viatura mais próxima.</li>
+<li><b>C. Planilha</b> (30 pontos, cerca de 8 minutos): baixar uma planilha em Excel e responder três perguntas usando filtros.</li></ul>
+<p class="note">O relógio começa quando você clicar abaixo e não para se você fechar a página. Ao fim do tempo, as partes não enviadas ficam sem pontos. Faça num computador, com Excel ou outro programa de planilhas instalado.</p>
+${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="fas fa-stopwatch"></i> Iniciar o teste agora</button></div>' : '<p class="pill no">Faça a inscrição primeiro.</p>'}</section>`;
+  const audioUsado = t.a === null && sessionStorage.getItem('ciscad-audio-' + c.id) === '1';
+  return `<section class="card"><h2>Teste prático de habilidades</h2><p class="lead">Três partes em ${G.minutos} minutos no total, uma única tentativa por parte.</p>
+<div class="row"><div class="timer" id="clock">${G.minutos}:00</div><span class="note">Tempo total do teste, contado desde o início.</span></div></section>
+<section class="card"><h2>A. Registro de chamado <span class="note">40 pontos</span></h2>
+<p class="lead">A tela imita a de chamado do Sinesp CAD. Ouça o chamado e, enquanto o áudio toca, descreva os fatos em "Diga o que está acontecendo!", classifique a natureza e marque as perguntas que se aplicam. Ao fim do áudio, você tem 60 segundos para concluir; depois a tela trava e a parte A é enviada. O áudio toca uma só vez.</p>
+<div class="big" id="bigBox"><div class="bwrap"><span class="bl" id="bigLbl">Tempo do áudio</span><span class="bt" id="bigT">0:00</span><span class="bs" id="bigS">de ${mmss(AUDIO_SEGUNDOS)}</span></div><div class="bbar"><i id="bigBar"></i></div></div>
+<div class="cad"><div class="side"><div class="rail" aria-hidden="true"><span><i class="fas fa-cog"></i>Parametr.</span><span><i class="fas fa-th-large"></i>Dashboard</span><span><i class="fas fa-car-side"></i>Despacho</span><span><i class="fas fa-search"></i>Pesquisar</span></div><div class="main">
+<div class="crumb"><span><i class="fas fa-home"></i> &gt; Chamado</span><b>Cad-Ocorrências</b></div>
+<div class="top"><div class="tc"><i class="fas fa-phone-volume"></i><div><b>CISCAD-TESTE-1</b><small>Central de teste · simulação</small></div><div class="tt"><span id="aClock">0:00 / ${mmss(AUDIO_SEGUNDOS)}</span><small>Tempo do áudio</small></div></div>
+<div class="tc"><i class="fas fa-circle-user"></i><div><b>Nome do Solicitante não informado</b><small><i>Meio de Aviso: Telefone</i></small></div></div>
+<div class="tc"><i class="fas fa-circle-notch"></i><div><b id="natCard">${esc(t.aNat || 'Natureza Inicial Não Informada')}</b><small>Classificação: Ocorrência</small></div></div></div>
+<div class="bh">Dados da Ocorrência</div>
+<div class="bd"><textarea id="txtA" data-a ${audioUsado ? '' : 'disabled'} maxlength="10000" placeholder="Diga o que está acontecendo!" aria-label="Diga o que está acontecendo!">${esc(t.a || '')}</textarea>
+<div class="cnt" id="aCnt">Caracteres Restantes: ${10000 - (t.a || '').length}</div>
+<label><span class="flt">Natureza Inicial*</span><select id="aNat" data-a ${audioUsado ? '' : 'disabled'}><option value="">Selecione a Natureza Inicial</option>${NATS.map(n => `<option ${t.aNat === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+<label><span class="flt">Fato está ocorrendo neste momento?*</span><select id="aFato" data-a ${audioUsado ? '' : 'disabled'}>${['Sim', 'Não'].map(o => `<option ${(t.aFato || 'Sim') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+<div class="ck">${CHKS.map(([ic, l], i) => `<label><input type="checkbox" data-a data-chk="${i}" ${audioUsado ? '' : 'disabled'} ${(t.aChk || [])[i] ? 'checked' : ''}><i class="fas ${ic}"></i> ${l}</label>`).join('')}</div></div>
+<div class="foot"><button class="bb w" type="button" disabled>Cancelar</button><button class="bb" type="button" disabled>Encaminhar</button></div>
+</div></div></div>
+<p class="note">Duração do áudio: ${mmss(AUDIO_SEGUNDOS)}. Naturezas fictícias, só para o teste.</p>
+<div class="row">${t.a !== null ? '<span class="pill ok">Parte A enviada. A narrativa é corrigida pela CIS/Sinesp.</span>' : audioUsado ? '<button class="btn red" id="sendA">Enviar parte A</button><span class="note">O áudio já foi tocado nesta sessão. Conclua e envie.</span>' : '<button class="btn red" id="startA">Ouvir o chamado e começar</button>'}<span id="aStat" class="note" aria-live="polite"></span></div></section>
+<section class="card"><h2>B. Leitura de mapa <span class="note">30 pontos</span></h2>
+<p class="lead">Mapa no padrão do Sinesp CAD, com 12 marcadores numerados, as regiões de atuação desenhadas e as unidades de serviço. Para cada chamado, escolha o marcador, a região de atuação e a unidade mais próxima.</p>
+<div class="cad"><div class="bh">Mapa</div><div class="mapcad" id="map"></div>
+<div style="padding:8px 10px;font-size:13px"><b>Unidades de Serviço</b> <svg width="30" height="21" viewBox="-17 -12 34 24" style="vertical-align:middle" aria-hidden="true">${car(0, 0)}</svg> viaturas não empenhadas · <b>Ocorrências</b> marcador numerado</div></div>
+<form id="fB">${CHAM.map((h, i) => `<div class="cham"><div><b>Chamado ${i + 1}</b><br>${esc(h)}</div>
+<label>Marcador<select name="p${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${PTS.map((_, k) => `<option value="${k}">${k + 1}</option>`).join('')}</select></label>
+<label>Região<select name="a${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${AREAS.map((a, k) => `<option value="${k}">${a.n.replace('Região ', '')}</option>`).join('')}</select></label>
+<label>Unidade<select name="u${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${UNITS.map((u, k) => `<option value="${k}">${u.n}</option>`).join('')}</select></label></div>`).join('')}
+<div class="row">${t.b === null ? '<button class="btn">Enviar parte B</button>' : `<span class="pill ok">Parte B enviada: ${t.b} de 30</span>`}</div></form></section>
+<section class="card"><h2>C. Planilha <span class="note">30 pontos</span></h2>
+<p class="lead">Baixe a planilha em Excel, com as colunas da extração do Discover dos Painéis Estatísticos do Sinesp CAD (data e hora em UTC, "-" para campo vazio) e filtros já ligados no cabeçalho. Abra no Excel ou em outro programa de planilhas e responda. São 120 ocorrências fictícias.</p>
+<div class="row"><button class="btn" id="dl" type="button"><i class="fas fa-file-excel"></i> Baixar planilha Excel (.xlsx)</button><button class="btn ghost" id="cp" type="button">Copiar dados</button><span id="cpStat" class="note" aria-live="polite"></span></div>
+<form id="fC" class="grid" style="margin-top:16px">
+<label class="full">1. Quantas ocorrências de natureza inicial "Incêndio Em Veículo" foram registradas em março de 2027 (data UTC)?<input type="number" name="q0" required ${t.c !== null ? 'disabled' : ''}></label>
+<label class="full">2. Desconsiderando "Não Informado", qual bairro teve mais ocorrências de "Acidente de Trânsito"?<select name="q1" required ${t.c !== null ? 'disabled' : ''}><option value="">Escolha</option>${BAIRROS.filter(b => b !== 'Não Informado').map(b => `<option>${b}</option>`).join('')}</select></label>
+<label class="full">3. Quantas ocorrências estão sem motivo de finalização (campo com "-")?<input type="number" name="q2" required ${t.c !== null ? 'disabled' : ''}></label>
+<div class="full row">${t.c === null ? '<button class="btn">Enviar parte C</button>' : `<span class="pill ok">Parte C enviada: ${t.c} de 30</span>`}</div></form></section>`
+}
+function slotDays(list) { const m = {}; list.forEach(h => { const d = dayKey(h.inicio); (m[d] = m[d] || []).push(h) }); return Object.entries(m) }
+function entrev(c) {
+  if (c.pre !== 'apto') return `<section class="card"><h2>Entrevista</h2><p class="lead">O agendamento abre quando a CIS/Sinesp registrar você como apto na pré-qualificação.</p>${pill(c.pre)}</section>`;
+  const days = slotDays(G.slotsCand);
+  return `<section class="card"><h2>Entrevista</h2><p class="lead">Entrevista individual de 20 minutos, por videoconferência, com câmera ligada. Escolha um horário (horário de Brasília).</p>
+${days.length ? days.map(([d, arr]) => `<div class="sday"><b>${esc(fmt(d))}</b><div class="chips" role="radiogroup">${arr.map(h => `<label class="chip"><input type="radio" name="slot" value="${h.id}" ${h.meu ? 'checked' : ''}><span><i class="fas fa-clock"></i>${hourOf(h.inicio)}</span></label>`).join('')}</div></div>`).join('') : '<p class="pill no">Não há horários livres no momento. A CIS/Sinesp vai disponibilizar novos horários.</p>'}
+${c.slot ? `<p class="pill ok">Agendada para ${esc(fmtDT(c.slot))}</p><p class="note">A CIS/Sinesp envia o link da videoconferência para o seu e-mail antes da entrevista.</p>` : ''}</section>`
+}
+function resul(c) {
+  const pub = G.resultado != null;
+  return `<section class="card"><h2>Resultado</h2>
+<div class="req"><div><b>Pré-qualificação</b><small>${esc(c.motivo || 'Documentos e teste prático')}</small></div><div></div><div>${pill(c.pre)}</div></div>
+<div class="req"><div><b>Resultado final</b><small>${pub ? 'Publicado pela CIS/Sinesp. Recurso pela CIS/Sinesp, no prazo do edital.' : 'Ainda não publicado'}</small></div><div></div><div>${pub ? pill(G.resultado) : pill('')}</div></div></section>`
+}
+
+/* relógio do teste */
+function clock() {
+  const c = G.me; const el = $('#clock'); if (!el || !c.teste.t0) return;
+  const left = Math.max(0, G.minutos * 60 - Math.floor((Date.now() - c.teste.t0) / 1000));
+  el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+  el.classList.toggle('hot', left < 180);
+  if (left === 0 && !el.dataset.over) { el.dataset.over = 1; ['#fB', '#fC'].forEach(f => { const F = $(f); if (F) F.querySelectorAll('input,select,button').forEach(x => x.disabled = true) }); const n = el.nextElementSibling; if (n) n.textContent = 'Tempo esgotado. As partes não enviadas ficam sem pontos.' }
+}
+const car = (x, y) => `<g transform="translate(${x - 17} ${y - 12})"><rect width="34" height="24" rx="6" fill="#41753e" stroke="#fff" stroke-width="1.5"/><rect x="13" y="3" width="4" height="3" rx="1" fill="#e63946"/><rect x="17" y="3" width="4" height="3" rx="1" fill="#4ea8de"/><path d="M5 17 v-4 l3 -5 h14 l5 5 h2 v4z" fill="#fff"/><path d="M10 9.5 h5 v3.5 h-7z M17 9.5 h4 l3.5 3.5 h-7.5z" fill="#41753e"/><circle cx="10" cy="17.5" r="2.6" fill="#fff" stroke="#41753e" stroke-width="1.2"/><circle cx="24" cy="17.5" r="2.6" fill="#fff" stroke="#41753e" stroke-width="1.2"/></g>`;
+function drawMap() {
+  const box = $('#map'); if (!box) return;
+  const streets = [['Rua Sete', 0, 100, 600, 100], ['Av. Beira-Rio', 0, 230, 600, 230], ['Rua Projetada', 0, 320, 600, 320], ['Rua dos Ipês', 200, 0, 200, 400, 300], ['Rua das Acácias', 380, 0, 380, 400, 190]];
+  const pin = (x, y, n) => `<g><path d="M${x} ${y} c-4 -8 -13 -13 -13 -23 a13 13 0 1 1 26 0 c0 10 -9 15 -13 23z" fill="#148cac" stroke="#0c5f75" stroke-width="1"/><circle cx="${x}" cy="${y - 23}" r="9" fill="#9d0208"/><text x="${x}" y="${y - 19}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">${n}</text></g>`;
+  const poi = (x, y, ic, l, below) => `<g><circle cx="${x}" cy="${y}" r="9" fill="#4285f4"/><text x="${x}" y="${y + 4}" font-family="'Font Awesome 6 Free'" font-weight="900" font-size="10" fill="#fff" text-anchor="middle">${ic}</text><text x="${below ? x : x + 13}" y="${below ? y + 22 : y + 4}" ${below ? 'text-anchor="middle"' : ''} font-size="11" fill="#1a73e8" style="paint-order:stroke;stroke:#f5f1e6;stroke-width:3px">${l}</text></g>`;
+  box.innerHTML = `<svg viewBox="0 0 600 400" role="img" aria-label="Mapa fictício no padrão do Sinesp CAD, com 12 marcadores numerados, três regiões de atuação e três unidades de serviço">
+<rect width="600" height="400" fill="#f5f1e6"/><path d="M0 365 Q150 350 300 372 T600 360 V400 H0Z" fill="#aadaff"/><rect x="420" y="160" width="120" height="50" rx="6" fill="#c8e6c9"/>
+${streets.map(s => `<line x1="${s[1]}" y1="${s[2]}" x2="${s[3]}" y2="${s[4]}" stroke="#dadce0" stroke-width="12" stroke-linecap="round"/><line x1="${s[1]}" y1="${s[2]}" x2="${s[3]}" y2="${s[4]}" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`).join('')}
+${streets.map(s => s[1] === s[3] ? `<text x="${s[1] + 4}" y="${s[5]}" font-size="11" fill="#5f6368" transform="rotate(-90 ${s[1] + 4} ${s[5]})">${s[0]}</text>` : `<text x="12" y="${s[2] + 4}" font-size="11" fill="#5f6368">${s[0]}</text>`).join('')}
+${AREAS.map(a => `<polygon points="${a.p.map(q => q.join(',')).join(' ')}" fill="${a.c}" fill-opacity=".08" stroke="${a.c}" stroke-width="2.5" stroke-dasharray="8 5"/>`).join('')}
+<rect x="285" y="148" width="60" height="42" rx="4" fill="#c8e6c9"/>${poi(300, 203, '\uf1bb', 'Praça da Matriz')}${poi(312, 140, '\uf51d', 'Igreja')}${poi(352, 48, '\uf207', 'Terminal Rodoviário')}${poi(236, 36, '\uf52f', 'Posto')}${poi(214, 352, '\uf07a', 'Mercadinho')}${poi(545, 345, '\uf549', 'Escola Municipal', 1)}
+${AREAS.map((a, i) => `<text x="590" y="${[18, 168, 296][i]}" font-size="12" font-weight="700" fill="${a.c}" text-anchor="end" style="paint-order:stroke;stroke:#f5f1e6;stroke-width:3px">${a.n}</text>`).join('')}
+${UNITS.map(u => `<g>${car(u.x, u.y)}<text x="${u.x}" y="${u.y + 28}" font-size="12" font-weight="700" fill="#000" text-anchor="middle" style="paint-order:stroke;stroke:#f5f1e6;stroke-width:3px">${u.n}</text></g>`).join('')}
+${PTS.map((p, i) => pin(p[0], p[1] + 12, i + 1)).join('')}
+${[100, 200, 300, 400, 500].map(x => `<text x="${x}" y="396" font-size="10" fill="#5f6368" text-anchor="middle">${lon(x)}</text>`).join('')}
+${[100, 200, 300].map(y => `<text x="596" y="${y + 4}" font-size="10" fill="#5f6368" text-anchor="end">${lat(y)}</text>`).join('')}
+</svg>`;
+}
+function readA() { return { texto: $('#txtA').value.trim(), nat: $('#aNat').value, fato: $('#aFato').value, chk: $$('[data-chk]').map(x => x.checked ? 1 : 0) } }
+async function sendA() {
+  const c = G.me, a = readA();
+  $$('[data-a]').forEach(e => e.disabled = true);
+  try { await run(async () => must(await sb.rpc('enviar_parte_a', { p_texto: a.texto, p_natureza: a.nat, p_fato: a.fato, p_checks: a.chk })), 'Parte A enviada.') } catch (e) { }
+  sessionStorage.removeItem('ciscad-audio-' + c.id);
+  await reload();
+}
+function enableA() {
+  const ta = $('#txtA');
+  $$('[data-a]').forEach(e => e.disabled = false); ta.focus();
+  ta.oninput = () => { $('#aCnt').textContent = 'Caracteres Restantes: ' + (10000 - ta.value.length) };
+  $('#aNat').onchange = () => { $('#natCard').textContent = $('#aNat').value || 'Natureza Inicial Não Informada' };
+}
+async function playA() {
+  const c = G.me; const st = $('#aStat'), btn = $('#startA'), ck = $('#aClock'); btn.disabled = true;
+  const au = new Audio(AUDIO_URL); curAudio = au;
+  let total = AUDIO_SEGUNDOS, t0 = Date.now(), done = false;
+  const big = (lbl, t, sub, pct, hot) => { $('#bigLbl').textContent = lbl; $('#bigT').textContent = t; $('#bigS').textContent = sub; $('#bigBar').style.width = pct + '%'; $('#bigBox').classList.toggle('hot', !!hot) };
+  au.onloadedmetadata = () => { total = Math.round(au.duration) || total };
+  try { await au.play() } catch (e) { btn.disabled = false; st.textContent = 'Não foi possível tocar o áudio. Verifique o som do computador e clique de novo.'; return }
+  sessionStorage.setItem('ciscad-audio-' + c.id, '1');
+  t0 = Date.now(); enableA(); st.textContent = 'Áudio tocando.'; btn.remove();
+  const iv = sI(() => { if (done) return; const e = (Date.now() - t0) / 1000; ck.textContent = `${mmss(Math.min(e, total))} / ${mmss(total)}`; big('Tempo do áudio', mmss(Math.min(e, total)), 'de ' + mmss(total), Math.min(100, e / total * 100)) }, 250);
+  const finish = () => {
+    if (done) return; done = true; clearInterval(iv); ck.textContent = `${mmss(total)} / ${mmss(total)}`; let n = 60;
+    const show = () => { st.textContent = `Áudio encerrado. ${n} segundos para concluir.`; ck.textContent = `${mmss(n)} para concluir`; ck.style.color = '#dc2f02'; big('Tempo para concluir', mmss(n), 'a tela trava em zero', n / 60 * 100, true) };
+    show(); const cd = sI(() => { n--; show(); if (n <= 0) { clearInterval(cd); sendA() } }, 1000);
+  };
+  au.onended = finish;
+}
+function bindCand() {
+  $$('[data-step]').forEach(b => b.onclick = () => { G.step = +b.dataset.step; stopAll(); render() });
+  const fI = $('#fInsc');
+  if (fI) {
+    const prog = () => { const ch = document.querySelector('[name=chefia]:checked')?.value === 'Sim'; const t = INSC_REQ.length + INSC_RAD.length + INSC_MUL.length + 1 + (ch ? 1 : 0); let d = INSC_REQ.filter(k => $('#' + k).value.trim()).length + INSC_RAD.filter(k => document.querySelector(`[name=${k}]:checked`)).length + INSC_MUL.filter(k => document.querySelector(`[name=${k}]:checked`)).length + (document.querySelector('[name=papel]:checked') ? 1 : 0) + (ch && $('#chefCi').checked ? 1 : 0); $('#pFill').style.width = (d / t * 100) + '%'; $('#pTxt').textContent = `${d} de ${t} itens obrigatórios` };
+    prog(); fI.oninput = prog; fI.onchange = prog;
+    const cpf = $('#cpf'); cpf.oninput = () => { const v = cpf.value.replace(/\D/g, '').slice(0, 11); cpf.value = v.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2') };
+    const tel = $('#tel'); tel.oninput = () => { const v = tel.value.replace(/\D/g, '').slice(0, 11); const d = v.slice(0, 2), r = v.slice(2), k = v.length > 10 ? 5 : 4; tel.value = !v ? '' : v.length <= 2 ? '(' + d : '(' + d + ') ' + (r.length > k ? r.slice(0, k) + '-' + r.slice(k) : r) };
+    fI.onsubmit = async e => {
+      e.preventDefault();
+      const miss = INSC_REQ.filter(k => !$('#' + k).value.trim()).concat(INSC_RAD.filter(k => !document.querySelector(`[name=${k}]:checked`)));
+      const pp = $$('[name=papel]:checked').map(x => x.value); if (!pp.length) miss.push('papel');
+      INSC_MUL.forEach(k => { if (!document.querySelector(`[name=${k}]:checked`)) miss.push(k) });
+      const chS = document.querySelector('[name=chefia]:checked')?.value === 'Sim'; if (chS && !$('#chefCi').checked) miss.push('chefCi');
+      if (!validCPF($('#cpf').value)) { $('#msg').textContent = 'CPF inválido. Confira os números.'; $('#cpf').focus(); return }
+      if (miss.length) { $('#msg').textContent = `Faltam ${miss.length} itens obrigatórios. Confira a barra de progresso no topo.`; const f = document.getElementById(miss[0]) || document.querySelector(`[name=${miss[0]}]`); f && f.focus(); return }
+      const v = k => $('#' + k).value.trim(), r = k => document.querySelector(`[name=${k}]:checked`).value;
+      const p = { nome: v('nome'), cpf: v('cpf'), email: v('email'), telefone: v('tel'), cargo: v('cargo'), matricula: v('matricula'), instituicao: v('inst'), unidade: v('unidade'), municipio: v('mun'), chefe: v('chefe'), chefe_email: v('chefeEmail'),
+        papeis: pp, chefia: r('chefia'), chefia_ciente: chS && $('#chefCi').checked, disponibilidade: r('disp'), situacao_central: r('sit'), registro_atual: r('sisAtual'), experiencia_despacho: r('tempo'),
+        habilidades: Object.fromEntries(DIG.map(d => [d.k, r('dg_' + d.k)])), uso_ferramentas: v('digUso'), ja_fez: $$('[name=sisAdm]:checked').map(x => x.value), plano: v('plano') };
+      fI.classList.add('busy');
+      try { await run(async () => must(await sb.rpc('salvar_inscricao', { p })), 'Inscrição registrada.'); G.step = 1; await reload() } catch (err) { } finally { fI.classList.remove('busy') }
+    };
+  }
+  DIG.forEach(d => $$(`[name=dg_${d.k}]`).forEach(x => x.addEventListener('change', () => { $('#h_' + d.k).textContent = digHint(d, x.value) })));
+  INSC_MUL.forEach(k => $$(`[name=${k}]`).forEach(x => x.addEventListener('change', () => { const all = $$(`[name=${k}]`); if (x.value === NENH && x.checked) all.forEach(y => { if (y !== x) y.checked = false }); else if (x.checked) all.forEach(y => { if (y.value === NENH) y.checked = false }) })));
+  $$('[name=chefia]').forEach(x => x.addEventListener('change', () => { $('#chefWarn').hidden = x.value !== 'Sim' }));
+  $$('[name=papel]').forEach(x => x.onchange = () => { const all = $$('[name=papel]'); if (x.value === NENHUM && x.checked) all.forEach(y => { if (y !== x) y.checked = false }); else if (x.checked) all.forEach(y => { if (y.value === NENHUM) y.checked = false }); $('#papelWarn').hidden = !all.some(y => y.value === NENHUM && y.checked) });
+  // documentos e declarações
+  const decl = async (p, msg) => { try { await run(async () => must(await sb.rpc('salvar_declaracoes', { p })), msg); await reload() } catch (e) { } };
+  $$('[name=forma]').forEach(r => r.onchange = () => decl({ forma_ensino: r.value }, 'Forma de comprovação salva.'));
+  $$('[data-doc]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { toast('Arquivo maior que 10 MB.', true); inp.value = ''; return }
+    if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) { toast('Envie PDF, JPG ou PNG.', true); inp.value = ''; return }
+    const req = inp.dataset.doc, ext = f.name.split('.').pop().toLowerCase();
+    const path = `${G.user.id}/${req}-${Date.now()}.${ext}`;
+    inp.disabled = true; toast('Enviando o arquivo…');
+    try {
+      await run(async () => { must(await sb.storage.from('documentos').upload(path, f, { contentType: f.type || undefined, upsert: false })); must(await sb.rpc('registrar_documento', { p_req: req, p_caminho: path, p_nome: f.name })) }, 'Arquivo enviado.');
+      await reload();
+    } catch (e) { inp.disabled = false }
+  });
+  const so = $('#so'), ver = $('#ver');
+  if (so) so.onchange = () => decl({ decl_so: so.value }, 'Declaração salva.');
+  if (ver) ver.onchange = () => decl({ decl_versao: ver.value.trim() }, 'Declaração salva.');
+  const po = $('#preOk'); if (po) po.onchange = () => decl({ decl_pre_cadastro: po.checked }, 'Declaração salva.');
+  const eq = $('#equip'); if (eq) eq.onchange = () => decl({ decl_equip: eq.checked }, 'Declaração salva.');
+  // teste
+  const ini = $('#iniciar'); if (ini) ini.onclick = async () => { ini.disabled = true; try { await run(async () => must(await sb.rpc('iniciar_teste'))); await reload() } catch (e) { ini.disabled = false } };
+  const sa = $('#startA'); if (sa) sa.onclick = playA;
+  const sd = $('#sendA'); if (sd) { enableA(); sd.onclick = () => { sd.disabled = true; sendA() } }
+  drawMap();
+  const fB = $('#fB'); if (fB) fB.onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(fB); const p = CHAM.map((_, i) => ({ p: f.get('p' + i), a: f.get('a' + i), u: f.get('u' + i) }));
+    fB.classList.add('busy'); try { const v = await run(async () => must(await sb.rpc('enviar_parte_b', { p }))); toast(`Parte B enviada: ${v} de 30.`); await reload() } catch (err) { } finally { fB.classList.remove('busy') }
+  };
+  const fC = $('#fC'); if (fC) fC.onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(fC); const p = { q0: f.get('q0'), q1: f.get('q1'), q2: f.get('q2') };
+    fC.classList.add('busy'); try { const v = await run(async () => must(await sb.rpc('enviar_parte_c', { p }))); toast(`Parte C enviada: ${v} de 30.`); await reload() } catch (err) { } finally { fC.classList.remove('busy') }
+  };
+  const cp = $('#cp'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(CSV); $('#cpStat').textContent = 'Planilha copiada. Cole no seu programa de planilhas.' } catch (e) { $('#cpStat').textContent = 'Não foi possível copiar neste navegador.' } };
+  const dl = $('#dl'); if (dl) dl.onclick = () => {
+    const X = window.XLSX;
+    if (!X) { download('Pesquisa_do_Discover_ficticia.csv', '﻿' + CSV, 'text/csv'); return }
+    const rows = PLAN.map(o => ({ dataHoraRegistroChamadoUTC: new Date(o.ts), bairro: o.bairro, naturezaInicialDescricao: o.nat, nrProtocolo: o.prot, motivoFinalizacaoDescricao: o.mot }));
+    const ws = X.utils.json_to_sheet(rows, { cellDates: true, dateNF: 'dd/mm/yyyy hh:mm:ss' }); ws['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 24 }, { wch: 32 }, { wch: 34 }]; ws['!autofilter'] = { ref: ws['!ref'] };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Ocorrências');
+    download('Pesquisa_do_Discover_ficticia.xlsx', X.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  };
+  $$('[name=slot]').forEach(r => r.onchange = async () => { try { await run(async () => must(await sb.rpc('agendar_entrevista', { p_horario: r.value })), 'Entrevista agendada.') } catch (e) { } await reload() });
+  if (G.me.teste.t0 && G.step === 2) { sI(clock, 1000); clock() }
+}
+function validCPF(v) {
+  const s = String(v).replace(/\D/g, ''); if (s.length !== 11 || /^(\d)\1+$/.test(s)) return false;
+  const dv = n => { let t = 0; for (let i = 0; i < n; i++) t += +s[i] * (n + 1 - i); const r = t * 10 % 11; return r === 10 ? 0 : r };
+  return dv(9) === +s[9] && dv(10) === +s[10];
+}
+
+/* ======================= visão da equipe (CIS e avaliador) ======================= */
+const isCis = () => G.perfil === 'cis';
+function equipeView() {
+  stopAll();
+  const t = G.turma, list = G.cands, sel = list.find(c => c.id === G.sel);
+  const aptos = list.filter(c => finalRes(c) === 'apto').length;
+  let html = `<section class="card"><h2>${isCis() ? 'Inscritos da ' + esc(t.nome) : 'Seus entrevistados'}</h2>
+<p class="lead">${list.length} ${isCis() ? 'inscritos' : 'candidatos'} · ${list.filter(c => c.pre === 'apto').length} aptos na pré-qualificação · ${aptos} aptos no resultado final${isCis() ? ' · ' + t.vagas + ' vagas' : ''}</p>
+${list.length ? `<div class="scroll"><table><thead><tr><th>Candidato</th><th>Papel</th><th>Docs</th><th>Teste</th><th>Pré-qualificação</th><th>Entrevista</th><th>Final</th></tr></thead><tbody>
+${list.map(c => { const tt = total(c); return `<tr class="click ${c === sel ? 'sel' : ''}" data-id="${c.id}" tabindex="0"><td><b>${esc(c.nome)}</b><br><span class="note">${esc(c.inst)}</span></td><td>${esc(c.papeis.join(', '))}</td><td class="n">${reqList().filter(r => c.conf[r.k]).length}/${reqList().length}</td><td class="n">${tt == null ? (c.teste.a != null && !c.teste.aOk ? 'Corrigir A' : c.teste.t0 ? 'Em andamento' : 'Não iniciado') : tt + ' pts'}</td><td>${pill(c.pre)}</td><td>${c.slot ? esc(fmtDT(c.slot)) : '–'}</td><td>${pill(finalRes(c))}</td></tr>` }).join('')}
+</tbody></table></div>` : '<p class="note">Nenhum candidato ainda.</p>'}
+${isCis() ? `<div class="row"><button class="btn ${t.resultado_publicado ? 'ghost' : 'red'}" id="pub">${t.resultado_publicado ? 'Resultado publicado · desfazer' : 'Publicar resultado final'}</button><button class="btn ghost" id="exp"><i class="fas fa-file-csv"></i> Exportar planilha</button><button class="btn ghost" id="atu"><i class="fas fa-rotate"></i> Atualizar</button></div>` : '<div class="row"><button class="btn ghost" id="atu"><i class="fas fa-rotate"></i> Atualizar</button></div>'}</section>
+${sel ? detail(sel) : ''}`;
+  if (isCis()) html += turmaCard() + equipeCard();
+  $('#app').innerHTML = html;
+  bindEquipe(sel);
+}
+function detail(c) {
+  const tt = total(c), a = scoreA(c); const sug = c.papeis.includes(NENHUM) || (tt != null && tt < 60) ? 'inapto' : docsOk(c) && tt != null ? 'apto' : 'pendencia';
+  const gNat = (G.gab.a_natureza || [])[0], gChk = G.gab.a_checks || [], elem = G.gab.a_elementos || [];
+  const cis = isCis();
+  return `<section class="card"><h2>${esc(c.nome)}</h2><p class="lead">${esc(c.cargo)} · ${esc(c.inst)}, ${esc(c.unidade)} · papéis: ${esc(c.papeis.join(', ') || '–')} · chefia: ${esc(c.chefia || '–')}${c.chefia === 'Sim' ? (c.chefiaCiente ? ' (ciente da ressalva do PPC 7.3/14.4)' : ' (sem ciência registrada)') : ''} · disponibilidade: ${esc(c.disp || '–')}</p>
+<p class="note">CPF ${esc(c.cpf)} · ${esc(c.email)} · ${esc(c.tel)} · ${esc(c.mun)} · chefia que indica: ${esc(c.chefe)} (${esc(c.chefeEmail)})</p>
+<p class="note">Central: ${esc(c.sit || '–')} · registro hoje: ${esc(c.sisAtual || '–')} · atendimento e despacho: ${esc(c.tempo || '–')} · habilidades digitais: ${esc(DIG.map(d => d.t + ' ' + (c['dg_' + d.k] || '–')).join(', '))}${c.digUso ? ' · usa para: ' + esc(c.digUso) : ''} · com sistemas já fez: ${esc((c.sisAdm || []).join(', ') || '–')}${c.plano ? ' · plano: ' + esc(c.plano) : ''}</p>
+${c.papeis.includes(NENHUM) ? '<p class="pill no">Não indicado para nenhum papel da equipe local: inapto na pré-qualificação (item 7.1 do PPC).</p>' : ''}
+${cis ? `<h3>Conferência dos requisitos</h3>${reqList().map(r => `<div class="req"><div><b>${esc(r.t)}</b><small>${r.k === 'ensino' ? esc((c.formaEnsino || 'Forma não escolhida') + ' · ') : ''}${r.up ? (c.docs[r.k] ? `<a href="#" data-open="${esc(c.docPath[r.k])}">${esc(c.docs[r.k])}</a>` : 'Não enviado') : r.k === 'cel' ? esc((c.decl.so || '–') + ' ' + (c.decl.ver || '')) : r.k === 'equip' ? (c.decl.equip ? 'Declarado' : 'Não declarado') : (c.decl.pre ? 'Diz que enviou o pré-cadastro · ' : 'Não declarou o pré-cadastro · ') + 'consultar o CPF no Ambiente de Treinamento'}</small></div><div></div><label class="checks"><input type="checkbox" data-conf="${r.k}" ${c.conf[r.k] ? 'checked' : ''}> Conferido</label></div>`).join('')}
+<h3>Correção da parte A</h3><p class="note">Automático: natureza ${esc(c.teste.aNat || '–')} ${c.teste.aNat ? (c.teste.aNat === gNat ? '(certa, 6 pts)' : '(errada, 0)') : ''} · perguntas ${c.teste.aAuto == null ? '–' : Math.round(((c.teste.aAuto || 0) - (c.teste.aNat === gNat ? 6 : 0)) * 10) / 10} de 4 pts${gChk.length ? ' (gabarito: ' + CHKS.filter((_, i) => gChk[i]).map(x => x[1]).join('; ') + ')' : ''}. Narrativa: 6 pts por elemento.</p><p class="note">Narrativa do candidato:</p><p style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap">${esc(c.teste.a ?? 'Parte A ainda não feita.')}</p>
+${c.teste.a != null ? `${elem.map((e, i) => `<label class="checks"><input type="checkbox" data-el="${i}" ${c.teste.aOk && c.teste.aOk[i] ? 'checked' : ''}> ${esc(e)} <span class="note">6 pts</span></label>`).join('')}
+<label style="max-width:260px">Desconto por informação errada<input type="number" id="aDesc" min="0" max="40" value="${esc(c.teste.aDesc)}"></label>` : ''}` : ''}
+<p><b>Teste:</b> A ${a ?? '–'} · B ${c.teste.b ?? '–'} · C ${c.teste.c ?? '–'} · total ${tt ?? '–'} de 100</p>
+${cis ? `<h3>Resultado da pré-qualificação</h3><p class="note">Sugestão pelos dados: ${pill(sug)}</p>
+<div class="row">${['apto', 'pendencia', 'inapto'].map(s => `<button class="btn ${c.pre === s ? '' : 'ghost'}" data-pre="${s}">${{ apto: 'Apto', pendencia: 'Pendência', inapto: 'Inapto' }[s]}</button>`).join('')}</div>
+<label class="full" style="margin-top:10px">Motivo (aparece para o candidato e vai à instituição)<input type="text" id="motivo" value="${esc(c.motivo)}"></label>` : ''}
+<h3>Ficha da entrevista ${c.slot ? `<span class="note">${esc(fmtDT(c.slot))}</span>` : ''}</h3>
+${c.pre !== 'apto' ? '<p class="note">Disponível para candidatos aptos na pré-qualificação.</p>' : DIMS.map(d => `<div class="dim"><div><b>${d.t}</b><ol>${d.q.map(q => `<li>${esc(q)}</li>`).join('')}</ol>
+<label style="margin-top:8px">Justificativa<input type="text" data-j="${d.k}" value="${esc(c.ficha.j[d.k] || '')}"></label></div>
+<label>Nível<select data-dim="${d.k}"><option value="">–</option><option value="2" ${c.ficha[d.k] === '2' ? 'selected' : ''}>Atende (2)</option><option value="1" ${c.ficha[d.k] === '1' ? 'selected' : ''}>Atende parcialmente (1)</option><option value="0" ${c.ficha[d.k] === '0' ? 'selected' : ''}>Não atende (0)</option></select></label></div>`).join('') + `<p>Resultado da entrevista: ${pill(fichaRes(c))} <span class="note">Apto sem nenhum "não atende" e com soma de pelo menos 4.</span></p>`}
+</section>`
+}
+function turmaCard() {
+  const t = G.turma, aval = G.equipe.filter(p => p.papel === 'avaliador' || p.papel === 'cis');
+  const days = slotDays(G.horarios);
+  return `<section class="card"><h2>Turma</h2><p class="lead">Abertura da turma: o link desta página segue com o ofício às instituições.</p>
+<form id="fT" class="grid"><label>Nome<input type="text" id="tNome" value="${esc(t.nome)}"></label><label>Forma de execução<select id="tForma">${['Presencial', 'Presencial mediada por tecnologia'].map(f => `<option ${t.forma === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
+<label>Início<input type="date" id="tIni" value="${esc(t.inicio)}"></label><label>Fim<input type="date" id="tFim" value="${esc(t.fim)}"></label>
+<label>Vagas<input type="number" id="tVag" min="1" max="25" value="${esc(t.vagas)}"></label><label>Inscrições até<input type="date" id="tPra" value="${esc(t.inscricoes_ate)}"></label>
+<div class="full row"><button class="btn">Salvar turma</button></div></form>
+<h3>Horários de entrevista</h3><p class="note">Horário de Brasília. O candidato apto escolhe um destes horários na etapa Entrevista. Cada entrevista dura 20 minutos; o intervalo padrão de 30 minutos deixa folga. Horário já escolhido não pode ser removido. Defina o avaliador de cada horário: ele só vê os candidatos dos horários dele.</p>
+${days.length ? days.map(([d, arr]) => `<div class="sday"><b>${esc(fmt(d))}</b><div class="checks">${arr.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<span class="pill ${who ? 'ok' : 'idle'}" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${hourOf(h.inicio)}${who ? ' · ' + esc(who.nome) : ' · livre'}<select data-aval="${h.id}" aria-label="Avaliador do horário ${hourOf(h.inicio)}" style="min-height:32px;padding:2px 6px"><option value="">Sem avaliador</option>${aval.map(p => `<option value="${p.user_id}" ${h.avaliador_id === p.user_id ? 'selected' : ''}>${esc(p.nome || p.email)}</option>`).join('')}</select>${who ? '' : `<button class="btn ghost" style="min-height:32px;padding:2px 10px" data-rmslot="${h.id}" aria-label="Remover horário ${hourOf(h.inicio)}">Remover</button>`}</span>` }).join('')}</div></div>`).join('') : '<p class="pill no">Nenhum horário disponível. Inclua horários abaixo.</p>'}
+<form id="fS" class="grid" style="margin-top:10px"><label>Data<input type="date" id="sDia" required></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Até (último início)<input type="time" id="sFim" value="11:30" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
+<label>Avaliador<select id="sAval"><option value="">Definir depois</option>${aval.map(p => `<option value="${p.user_id}">${esc(p.nome || p.email)}</option>`).join('')}</select></label>
+<div class="full row"><button class="btn">Disponibilizar horários</button></div></form>
+<h3>Instituições atendidas nesta turma</h3><p class="note">Só estas aparecem na lista da inscrição.</p>
+<div class="checks">${G.inst.map(i => `<span class="pill idle" style="display:inline-flex;gap:8px;align-items:center">${esc(i.nome)}<button class="btn ghost" style="min-height:32px;padding:2px 10px" data-rm="${i.id}" aria-label="Remover ${esc(i.nome)}">Remover</button></span>`).join('')}</div>
+<form id="fI" class="row"><label style="flex:1 1 260px">Nova instituição<input type="text" id="novaInst" placeholder="Ex.: Polícia Militar do Tocantins – COPOM"></label><button class="btn">Incluir</button></form></section>`
+}
+function equipeCard() {
+  return `<section class="card"><h2>Equipe</h2><p class="lead">Quem tem perfil aqui não se inscreve como candidato. A pessoa precisa criar a conta na página antes de ser incluída.</p>
+<div class="scroll"><table class="equipe"><thead><tr><th>E-mail</th><th>Nome</th><th>Perfil</th><th></th></tr></thead><tbody>
+${G.equipe.map(p => `<tr><td>${esc(p.email)}</td><td>${esc(p.nome || '')}</td><td>${p.papel === 'cis' ? 'CIS/Sinesp' : 'Avaliador'}</td><td>${p.user_id === G.user.id ? '<span class="note">você</span>' : `<button class="btn ghost" style="min-height:32px;padding:2px 10px" data-rmperfil="${esc(p.email)}">Remover</button>`}</td></tr>`).join('')}
+</tbody></table></div>
+<form id="fP" class="grid" style="margin-top:10px"><label>E-mail<input type="email" id="pEmail" required></label><label>Nome<input type="text" id="pNome"></label><label>Perfil<select id="pPapel"><option value="avaliador">Avaliador</option><option value="cis">CIS/Sinesp</option></select></label><div class="full row"><button class="btn">Incluir na equipe</button></div></form></section>`
+}
+function bindEquipe(c) {
+  $$('tr[data-id]').forEach(tr => { tr.onclick = () => { G.sel = tr.dataset.id; render() }; tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick() } });
+  const upd = async (fn, msg) => { try { await run(fn, msg) } catch (e) { } await reload() };
+  $('#atu').onclick = () => reload().then(() => toast('Dados atualizados.'));
+  if (isCis()) {
+    $('#pub').onclick = () => upd(async () => must(await sb.from('turmas').update({ resultado_publicado: !G.turma.resultado_publicado }).eq('id', G.turma.id)), G.turma.resultado_publicado ? 'Publicação desfeita.' : 'Resultado publicado.');
+    $('#exp').onclick = exportar;
+    $('#fT').onsubmit = e => { e.preventDefault(); upd(async () => must(await sb.from('turmas').update({ nome: $('#tNome').value.trim(), forma: $('#tForma').value, inicio: $('#tIni').value, fim: $('#tFim').value, vagas: Math.min(25, +$('#tVag').value || 25), inscricoes_ate: $('#tPra').value }).eq('id', G.turma.id)), 'Turma salva.').then(loadBase).then(render) };
+    $$('[data-rm]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('instituicoes').delete().eq('id', b.dataset.rm)), 'Instituição removida.').then(loadBase).then(render));
+    $('#fI').onsubmit = e => { e.preventDefault(); const v = $('#novaInst').value.trim(); if (!v) return; upd(async () => must(await sb.from('instituicoes').insert({ turma_id: G.turma.id, nome: v })), 'Instituição incluída.').then(loadBase).then(render) };
+    $$('[data-rmslot]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('horarios').delete().eq('id', b.dataset.rmslot).is('candidato_id', null)), 'Horário removido.'));
+    $$('[data-aval]').forEach(s => s.onchange = () => upd(async () => must(await sb.from('horarios').update({ avaliador_id: s.value || null }).eq('id', s.dataset.aval)), 'Avaliador definido.'));
+    $('#fS').onsubmit = e => {
+      e.preventDefault(); const d = $('#sDia').value, a = $('#sIni').value, b = $('#sFim').value, iv = +$('#sInt').value, av = $('#sAval').value || null; if (!d || !a || !b) return;
+      const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m }; const rows = [];
+      for (let t = toM(a); t <= toM(b); t += iv) rows.push({ turma_id: G.turma.id, inicio: `${d}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00-03:00`, avaliador_id: av });
+      if (!rows.length) { toast('Confira a faixa de horário.', true); return }
+      upd(async () => must(await sb.from('horarios').upsert(rows, { onConflict: 'turma_id,inicio', ignoreDuplicates: true })), `${rows.length} horário(s) disponibilizado(s).`);
+    };
+    $('#fP').onsubmit = e => { e.preventDefault(); upd(async () => must(await sb.rpc('definir_perfil', { p_email: $('#pEmail').value.trim(), p_papel: $('#pPapel').value, p_nome: $('#pNome').value.trim() || null })), 'Equipe atualizada.') };
+    $$('[data-rmperfil]').forEach(b => b.onclick = () => { if (!confirm('Remover ' + b.dataset.rmperfil + ' da equipe?')) return; upd(async () => must(await sb.rpc('definir_perfil', { p_email: b.dataset.rmperfil, p_papel: null })), 'Removido da equipe.') });
+  }
+  if (!c) return;
+  if (isCis()) {
+    $$('[data-open]').forEach(a => a.onclick = async e => { e.preventDefault(); try { const d = await run(async () => must(await sb.storage.from('documentos').createSignedUrl(a.dataset.open, 300))); window.open(d.signedUrl, '_blank', 'noopener') } catch (err) { } });
+    $$('[data-conf]').forEach(x => x.onchange = () => upd(async () => must(await sb.from('conferencias').upsert({ candidato_id: c.id, requisito: x.dataset.conf, conferido: x.checked, por: G.user.id, em: new Date().toISOString() })), 'Conferência salva.'));
+    const saveA = () => { const ok = (G.gab.a_elementos || []).map((_, i) => $(`[data-el="${i}"]`)?.checked ? 1 : 0); const ds = Math.max(0, +($('#aDesc')?.value) || 0); return upd(async () => must(await sb.from('testes').update({ a_elementos: ok, a_desconto: ds }).eq('candidato_id', c.id)), 'Correção salva.') };
+    $$('[data-el]').forEach(x => x.onchange = saveA);
+    const ad = $('#aDesc'); if (ad) ad.onchange = saveA;
+    $$('[data-pre]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('candidatos').update({ pre_status: b.dataset.pre, pre_motivo: $('#motivo').value.trim() || null }).eq('id', c.id)), 'Pré-qualificação salva.'));
+    $('#motivo').onchange = e => upd(async () => must(await sb.from('candidatos').update({ pre_motivo: e.target.value.trim() || null }).eq('id', c.id)), 'Motivo salvo.');
+  }
+  const saveF = () => { const niveis = {}, just = {}; DIMS.forEach(d => { niveis[d.k] = $(`[data-dim="${d.k}"]`)?.value ?? ''; just[d.k] = $(`[data-j="${d.k}"]`)?.value.trim() ?? '' }); return upd(async () => must(await sb.from('entrevistas').upsert({ candidato_id: c.id, niveis, justificativas: just, atualizado_em: new Date().toISOString(), atualizado_por: G.user.id })), 'Ficha salva.') };
+  $$('[data-dim]').forEach(s => s.onchange = saveF);
+  $$('[data-j]').forEach(s => s.onchange = saveF);
+}
+async function exportar() {
+  try {
+    const rows = await run(async () => must(await sb.from('resumo_candidatos').select('*').eq('turma_id', G.turma.id).order('nome')));
+    const cols = ['nome', 'cpf', 'email', 'telefone', 'instituicao', 'unidade', 'municipio', 'cargo', 'papeis', 'chefia', 'disponibilidade', 'parte_a', 'parte_b', 'parte_c', 'pre_status', 'pre_motivo', 'entrevista_em', 'entrevista_niveis', 'inscrito_em'];
+    const csv = [cols.join(';'), ...rows.map(r => cols.map(k => { let v = r[k]; if (k === 'entrevista_em' || k === 'inscrito_em') v = fmtDT(v); if (v && typeof v === 'object') v = JSON.stringify(v); return '"' + String(v ?? '').replace(/"/g, '""') + '"' }).join(';'))].join('\r\n');
+    download(`CISCAD_${G.turma.nome.replace(/\W+/g, '_')}_inscritos.csv`, '﻿' + csv, 'text/csv');
+  } catch (e) { }
+}
+
+/* ======================= roteamento ======================= */
+function render() {
+  head();
+  if (!G.turma) { $('#app').innerHTML = '<section class="card"><h2>Nenhuma turma aberta</h2><p class="lead">A CIS/Sinesp ainda não abriu uma turma do CISCAD. Volte mais tarde.</p></section>'; return }
+  if (!G.user || G.recovery) return authView();
+  if (G.perfil) return equipeView();
+  cand();
+}
+async function start() {
+  try {
+    const { data } = await sb.auth.getSession(); G.user = data.session?.user || null;
+    await loadBase(); await loadPerfil();
+    if (G.user && G.turma && !G.recovery) { if (G.perfil) await loadEquipe(); else await loadCand() }
+  } catch (e) { console.error(e); toast('Não foi possível carregar os dados: ' + errMsg(e), true) }
+  render();
+}
+sb.auth.onAuthStateChange((ev, session) => {
+  if (ev === 'PASSWORD_RECOVERY') { G.recovery = true; G.user = session?.user || null; render(); return }
+  if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { const was = G.user?.id; G.user = session?.user || null; if (was !== G.user?.id) setTimeout(start, 0) }
+});
+$('#sair').onclick = async () => { stopAll(); await sb.auth.signOut(); G.user = null; G.perfil = null; G.me = null; G.step = 0; render() };
+start();
