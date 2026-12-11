@@ -564,7 +564,7 @@ select c.turma_id, c.id, c.nome, c.cpf, c.email, c.telefone, c.instituicao, c.un
        array_to_string(c.papeis, '; ') as papeis, c.chefia, c.disponibilidade,
        t.a_auto, t.a_elementos, t.a_desconto,
        case when t.a_elementos is null then null
-            else greatest(0, (select count(*) from unnest(t.a_elementos) x where x = 1) * 6 + coalesce(t.a_auto,0) - t.a_desconto) end as parte_a,
+            else greatest(0, round((select count(*) from unnest(t.a_elementos) x where x = 1) * 30.0 / greatest(array_length(t.a_elementos,1),1), 1) + coalesce(t.a_auto,0) - t.a_desconto) end as parte_a,
        t.b_pontos as parte_b, t.c_pontos as parte_c,
        c.pre_status, c.pre_motivo,
        (select h.inicio from horarios h where h.candidato_id = c.id) as entrevista_em,
@@ -628,7 +628,44 @@ insert into public.gabarito (chave, valor) values
   ('a_elementos','["O que: incêndio em veículo, começando no motor","Onde: Rua Projetada, perto do nº 85, Santa Luzia, em frente ao mercadinho","Quando: há cerca de 2 minutos, fogo aumentando","Quem: homem com queimadura na mão; criança no banco de trás; solicitante Carla","Risco: criança possivelmente presa no veículo"]'),
   ('b',          '[{"p":"3","a":"1","u":"2"},{"p":"6","a":"1","u":"1"},{"p":"10","a":"2","u":"2"},{"p":"1","a":"0","u":"0"}]'),
   ('c',          '{"q0":"11","q1":"Bela Vista","q2":"19"}')
-on conflict (chave) do update set valor = excluded.valor;
+on conflict (chave) do nothing;  -- não sobrescreve o gabarito que a CIS editou
+
+-- narrativa da parte A dividida em 10 elementos de 3 pontos (antes eram 5 de 6);
+-- só troca se ainda estiver a lista antiga
+update public.gabarito set valor = '["O que: incêndio em veículo","Origem: o fogo começou no motor","Onde: Rua Projetada, perto do nº 85","Bairro: Santa Luzia","Referência: em frente ao mercadinho","Quando: há cerca de 2 minutos, com o fogo aumentando","Vítima 1: homem que saiu do carro com a mão queimada","Vítima 2: criança no banco de trás","Risco: criança possivelmente presa, pessoas tentando abrir a porta","Solicitante: Carla, do outro lado da rua"]'
+where chave = 'a_elementos' and jsonb_array_length(valor) = 5 and valor->>0 like 'O que: incêndio em veículo, começando%';
+
+-- correção que o candidato vê depois de enviar cada parte: só certo ou errado
+-- em cada item, sem mostrar a resposta certa (o teste é o mesmo para todos)
+create or replace function public.meu_teste_correcao(p_turma uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c candidatos; t testes; gb jsonb; gc jsonb; gn text; gk jsonb; r jsonb := '{}'::jsonb; i int; arr jsonb;
+begin
+  select * into c from meu_candidato(p_turma);
+  if c.id is null then return null; end if;
+  select * into t from testes where candidato_id = c.id;
+  select valor into gb from gabarito where chave = 'b';
+  select valor into gc from gabarito where chave = 'c';
+  select valor->>0 into gn from gabarito where chave = 'a_natureza';
+  select valor into gk from gabarito where chave = 'a_checks';
+  if t.a_enviado_em is not null then
+    arr := '[]'::jsonb;
+    for i in 0..jsonb_array_length(gk)-1 loop arr := arr || to_jsonb(coalesce(t.a_checks[i+1],0) = (gk->>i)::int); end loop;
+    r := r || jsonb_build_object('a', jsonb_build_object('natureza', t.a_natureza = gn, 'checks', arr));
+  end if;
+  if t.b_enviado_em is not null then
+    arr := '[]'::jsonb;
+    for i in 0..jsonb_array_length(gb)-1 loop
+      arr := arr || jsonb_build_object('p', t.b_respostas->i->>'p' = gb->i->>'p', 'a', t.b_respostas->i->>'a' = gb->i->>'a', 'u', t.b_respostas->i->>'u' = gb->i->>'u');
+    end loop;
+    r := r || jsonb_build_object('b', arr);
+  end if;
+  if t.c_enviado_em is not null then
+    r := r || jsonb_build_object('c', jsonb_build_object('q0', trim(t.c_respostas->>'q0') = gc->>'q0', 'q1', lower(trim(t.c_respostas->>'q1')) = lower(gc->>'q1'), 'q2', trim(t.c_respostas->>'q2') = gc->>'q2'));
+  end if;
+  return r;
+end $$;
+grant execute on function public.meu_teste_correcao(uuid) to authenticated;
 
 insert into public.turmas (nome, forma, inicio, fim, vagas, inscricoes_ate, ativa)
 select 'Turma 01/2027', 'Presencial', '2027-03-08', '2027-03-12', 25, '2027-02-12', true

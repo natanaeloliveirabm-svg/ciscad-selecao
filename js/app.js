@@ -103,12 +103,12 @@ function toC(r, t, docs = [], confs = [], ent = null, hor = null) {
   DIG.forEach(d => { c['dg_' + d.k] = (r.habilidades || {})[d.k] || '' });
   docs.forEach(d => { c.docs[d.requisito] = d.nome_arquivo; c.docPath[d.requisito] = d.caminho });
   confs.forEach(x => { if (x.conferido) c.conf[x.requisito] = 1 });
-  if (t) c.teste = { t0: t.iniciado_em ? Date.parse(t.iniciado_em) : null, a: t.a_enviado_em ? (t.a_texto || '') : null, aNat: t.a_natureza, aFato: t.a_fato, aChk: t.a_checks, aAuto: t.a_auto == null ? null : +t.a_auto, aOk: t.a_elementos, aDesc: +t.a_desconto || 0, b: t.b_enviado_em ? +t.b_pontos : null, c: t.c_enviado_em ? +t.c_pontos : null };
+  if (t) c.teste = { t0: t.iniciado_em ? Date.parse(t.iniciado_em) : null, a: t.a_enviado_em ? (t.a_texto || '') : null, aNat: t.a_natureza, aFato: t.a_fato, aChk: t.a_checks, aAuto: t.a_auto == null ? null : +t.a_auto, aOk: t.a_elementos, aDesc: +t.a_desconto || 0, b: t.b_enviado_em ? +t.b_pontos : null, c: t.c_enviado_em ? +t.c_pontos : null, bResp: t.b_respostas || null, cResp: t.c_respostas || null };
   if (ent) c.ficha = { com: ent.niveis?.com ?? '', dig: ent.niveis?.dig ?? '', disp: ent.niveis?.disp ?? '', j: ent.justificativas || {} };
   if (hor) { c.slot = hor.inicio; c.slotId = hor.id; c.avaliador = hor.avaliador_id }
   return c;
 }
-const scoreA = c => c.teste.aOk ? Math.max(0, Math.round((c.teste.aOk.reduce((a, b) => a + b, 0) * 6 + (c.teste.aAuto || 0) - (+c.teste.aDesc || 0)) * 10) / 10) : null;
+const scoreA = c => c.teste.aOk ? Math.max(0, Math.round((c.teste.aOk.reduce((a, b) => a + b, 0) * 30 / Math.max(1, c.teste.aOk.length) + (c.teste.aAuto || 0) - (+c.teste.aDesc || 0)) * 10) / 10) : null;
 const total = c => { const a = scoreA(c); if (a == null || c.teste.b == null || c.teste.c == null) return null; return Math.round((a + c.teste.b + c.teste.c) * 10) / 10 };
 const docsOk = c => reqList().every(r => c.conf[r.k]);
 const docsSent = c => reqList().filter(r => r.up ? c.docs[r.k] && (r.k !== 'ensino' || c.formaEnsino) : r.k === 'at' ? c.decl.pre : r.k === 'cel' ? c.decl.so && c.decl.ver : c.decl.equip).length;
@@ -152,6 +152,7 @@ async function loadCand() {
   G.slotsCand = must(await sb.rpc('horarios_disponiveis', { p_turma: G.turma.id }));
   const meu = G.slotsCand.find(s => s.meu); if (meu) { G.me.slot = meu.inicio; G.me.slotId = meu.id }
   G.resultado = must(await sb.rpc('meu_resultado', { p_turma: G.turma.id }));
+  G.corr = G.me.teste.t0 ? (must(await sb.rpc('meu_teste_correcao', { p_turma: G.turma.id })) || {}) : {};
 }
 async function loadEquipe() {
   const tid = G.turma.id;
@@ -292,6 +293,8 @@ ${CARTILHA_URL ? `<a class="btn ghost" href="${CARTILHA_URL}" download><i class=
 <details><summary><b>Passo a passo rápido</b></summary><ol>${PRE_PASSOS.map(x => `<li>${x}</li>`).join('')}</ol></details>
 <label class="checks" style="margin-top:8px"><input type="checkbox" id="preOk" ${c.decl.pre ? 'checked' : ''}> Já enviei o pré-cadastro para aprovação</label></div>`;
 
+const mk = ok => ok == null ? '' : ok ? '<span class="mk ok"><i class="fas fa-check"></i> Certo</span>' : '<span class="mk no"><i class="fas fa-xmark"></i> Errado</span>';
+const fimTeste = c => c.teste.a !== null && c.teste.b !== null && c.teste.c !== null;
 function teste(c) {
   const t = c.teste;
   if (!t.t0) return `<section class="card intro"><h2>Teste prático de habilidades</h2>
@@ -303,10 +306,10 @@ function teste(c) {
 ${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="fas fa-stopwatch"></i> Iniciar o teste agora</button></div>' : '<p class="pill no">Faça a inscrição primeiro.</p>'}</section>`;
   const audioUsado = t.a === null && sessionStorage.getItem('ciscad-audio-' + c.id) === '1';
   return `<section class="card"><h2>Teste prático de habilidades</h2><p class="lead">Três partes em ${G.minutos} minutos no total, uma única tentativa por parte.</p>
-<div class="row"><div class="timer" id="clock">${G.minutos}:00</div><span class="note">Tempo total do teste, contado desde o início.</span></div></section>
+${fimTeste(c) ? `<div class="row"><div class="timer">00:00</div><span class="pill ok">Teste enviado. Pontos automáticos: B ${t.b} de 30 · C ${t.c} de 30. A parte A é corrigida pela CIS/Sinesp.</span></div>` : `<div class="row"><div class="timer" id="clock">${G.minutos}:00</div><span class="note">Tempo total do teste, contado desde o início. Cada parte enviada não pode ser enviada de novo.</span></div>`}</section>
 <section class="card"><h2>A. Registro de chamado <span class="note">40 pontos</span></h2>
 <p class="lead">A tela imita a de chamado do Sinesp CAD. Ouça o chamado e, enquanto o áudio toca, descreva os fatos em "Diga o que está acontecendo!", classifique a natureza e marque as perguntas que se aplicam. Ao fim do áudio, você tem 60 segundos para concluir; depois a tela trava e a parte A é enviada. O áudio toca uma só vez.</p>
-<div class="big" id="bigBox"><div class="bwrap"><span class="bl" id="bigLbl">Tempo do áudio</span><span class="bt" id="bigT">0:00</span><span class="bs" id="bigS">de ${mmss(audSeg())}</span></div><div class="bbar"><i id="bigBar"></i></div></div>
+<div class="big" id="bigBox" ${t.a !== null ? 'hidden' : ''}><div class="bwrap"><span class="bl" id="bigLbl">Tempo do áudio</span><span class="bt" id="bigT">0:00</span><span class="bs" id="bigS">de ${mmss(audSeg())}</span></div><div class="bbar"><i id="bigBar"></i></div></div>
 <div class="cad"><div class="side"><div class="rail" aria-hidden="true"><span><i class="fas fa-cog"></i>Parametr.</span><span><i class="fas fa-th-large"></i>Dashboard</span><span><i class="fas fa-car-side"></i>Despacho</span><span><i class="fas fa-search"></i>Pesquisar</span></div><div class="main">
 <div class="crumb"><span><i class="fas fa-home"></i> &gt; Chamado</span><b>Cad-Ocorrências</b></div>
 <div class="top"><div class="tc"><i class="fas fa-phone-volume"></i><div><b>CISCAD-TESTE-1</b><small>Central de teste · simulação</small></div><div class="tt"><span id="aClock">0:00 / ${mmss(audSeg())}</span><small>Tempo do áudio</small></div></div>
@@ -315,9 +318,9 @@ ${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="
 <div class="bh">Dados da Ocorrência</div>
 <div class="bd"><textarea id="txtA" data-a ${audioUsado ? '' : 'disabled'} maxlength="10000" placeholder="Diga o que está acontecendo!" aria-label="Diga o que está acontecendo!">${esc(t.a || '')}</textarea>
 <div class="cnt" id="aCnt">Caracteres Restantes: ${10000 - (t.a || '').length}</div>
-<label><span class="flt">Natureza Inicial*</span><select id="aNat" data-a ${audioUsado ? '' : 'disabled'}><option value="">Selecione a Natureza Inicial</option>${NATS.map(n => `<option ${t.aNat === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+<label><span class="flt">Natureza Inicial* ${mk(G.corr?.a?.natureza)}</span><select id="aNat" data-a ${audioUsado ? '' : 'disabled'}><option value="">Selecione a Natureza Inicial</option>${NATS.map(n => `<option ${t.aNat === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
 <label><span class="flt">Fato está ocorrendo neste momento?*</span><select id="aFato" data-a ${audioUsado ? '' : 'disabled'}>${['Sim', 'Não'].map(o => `<option ${(t.aFato || 'Sim') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
-<div class="ck">${CHKS.map(([ic, l], i) => `<label><input type="checkbox" data-a data-chk="${i}" ${audioUsado ? '' : 'disabled'} ${(t.aChk || [])[i] ? 'checked' : ''}><i class="fas ${ic}"></i> ${l}</label>`).join('')}</div></div>
+<div class="ck">${CHKS.map(([ic, l], i) => `<label><input type="checkbox" data-a data-chk="${i}" ${audioUsado ? '' : 'disabled'} ${(t.aChk || [])[i] ? 'checked' : ''}><i class="fas ${ic}"></i> ${l} ${mk(G.corr?.a?.checks?.[i])}</label>`).join('')}</div></div>
 <div class="foot"><button class="bb w" type="button" disabled>Cancelar</button><button class="bb" type="button" disabled>Encaminhar</button></div>
 </div></div></div>
 <p class="note">Duração do áudio: ${mmss(audSeg())}. Naturezas fictícias, só para o teste.</p>
@@ -327,17 +330,15 @@ ${c.inscrito ? '<div class="row"><button class="btn red" id="iniciar"><i class="
 <div class="cad"><div class="bh">Mapa</div><div class="mapcad" id="map"></div>
 <div style="padding:8px 10px;font-size:13px"><b>Unidades de Serviço</b> <svg width="30" height="21" viewBox="-17 -12 34 24" style="vertical-align:middle" aria-hidden="true">${car(0, 0)}</svg> viaturas não empenhadas · <b>Ocorrências</b> marcador numerado</div></div>
 <form id="fB">${CHAM.map((h, i) => `<div class="cham"><div><b>Chamado ${i + 1}</b><br>${esc(h)}</div>
-<label>Marcador<select name="p${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${PTS.map((_, k) => `<option value="${k}">${k + 1}</option>`).join('')}</select></label>
-<label>Região<select name="a${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${AREAS.map((a, k) => `<option value="${k}">${a.n.replace('Região ', '')}</option>`).join('')}</select></label>
-<label>Unidade<select name="u${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${UNITS.map((u, k) => `<option value="${k}">${u.n}</option>`).join('')}</select></label></div>`).join('')}
+${[['p', 'Marcador', PTS.map((_, k) => k + 1)], ['a', 'Região', AREAS.map(a => a.n.replace('Região ', ''))], ['u', 'Unidade', UNITS.map(u => u.n)]].map(([f, lab, opts]) => { const v = t.bResp?.[i]?.[f]; return `<label>${lab} ${mk(G.corr?.b?.[i]?.[f])}<select name="${f}${i}" required ${t.b !== null ? 'disabled' : ''}><option value="">–</option>${opts.map((o, k) => `<option value="${k}" ${v != null && String(v) === String(k) ? 'selected' : ''}>${o}</option>`).join('')}</select></label>` }).join('')}</div>`).join('')}
 <div class="row">${t.b === null ? '<button class="btn">Enviar parte B</button>' : `<span class="pill ok">Parte B enviada: ${t.b} de 30</span>`}</div></form></section>
 <section class="card"><h2>C. Planilha <span class="note">30 pontos</span></h2>
 <p class="lead">Baixe a planilha em Excel, com as colunas da extração do Discover dos Painéis Estatísticos do Sinesp CAD (data e hora em UTC, "-" para campo vazio) e filtros já ligados no cabeçalho. Abra no Excel ou em outro programa de planilhas e responda. São 120 ocorrências fictícias.</p>
 <div class="row"><button class="btn" id="dl" type="button"><i class="fas fa-file-excel"></i> Baixar planilha Excel (.xlsx)</button><button class="btn ghost" id="cp" type="button">Copiar dados</button><span id="cpStat" class="note" aria-live="polite"></span></div>
 <form id="fC" class="grid" style="margin-top:16px">
-<label class="full">1. Quantas ocorrências de natureza inicial "Incêndio Em Veículo" foram registradas em março de 2027 (data UTC)?<input type="number" name="q0" required ${t.c !== null ? 'disabled' : ''}></label>
-<label class="full">2. Desconsiderando "Não Informado", qual bairro teve mais ocorrências de "Acidente de Trânsito"?<select name="q1" required ${t.c !== null ? 'disabled' : ''}><option value="">Escolha</option>${BAIRROS.filter(b => b !== 'Não Informado').map(b => `<option>${b}</option>`).join('')}</select></label>
-<label class="full">3. Quantas ocorrências estão sem motivo de finalização (campo com "-")?<input type="number" name="q2" required ${t.c !== null ? 'disabled' : ''}></label>
+<label class="full">1. Quantas ocorrências de natureza inicial "Incêndio Em Veículo" foram registradas em março de 2027 (data UTC)? ${mk(G.corr?.c?.q0)}<input type="number" name="q0" required value="${esc(t.cResp?.q0 ?? '')}" ${t.c !== null ? 'disabled' : ''}></label>
+<label class="full">2. Considerando todo o período, qual bairro teve mais ocorrências de natureza inicial "Incêndio Em Veículo"? ${mk(G.corr?.c?.q1)}<select name="q1" required ${t.c !== null ? 'disabled' : ''}><option value="">Escolha</option>${BAIRROS.map(b => `<option ${t.cResp?.q1 === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+<label class="full">3. Quantas ocorrências estão sem motivo de finalização (campo com "-")? ${mk(G.corr?.c?.q2)}<input type="number" name="q2" required value="${esc(t.cResp?.q2 ?? '')}" ${t.c !== null ? 'disabled' : ''}></label>
 <div class="full row">${t.c === null ? '<button class="btn">Enviar parte C</button>' : `<span class="pill ok">Parte C enviada: ${t.c} de 30</span>`}</div></form></section>`
 }
 function slotDays(list) { const m = {}; list.forEach(h => { const d = dayKey(h.inicio); (m[d] = m[d] || []).push(h) }); return Object.entries(m) }
@@ -487,7 +488,7 @@ function bindCand() {
     download('Pesquisa_do_Discover_ficticia.xlsx', X.write(wb, { type: 'array', bookType: 'xlsx', cellDates: true }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
   $$('[name=slot]').forEach(r => r.onchange = async () => { try { await run(async () => must(await sb.rpc('agendar_entrevista', { p_horario: r.value })), 'Entrevista agendada.') } catch (e) { } await reload() });
-  if (G.me.teste.t0 && G.step === 2) { sI(clock, 1000); clock() }
+  if (G.me.teste.t0 && G.step === 2 && !fimTeste(G.me)) { sI(clock, 1000); clock() }
 }
 function validCPF(v) {
   const s = String(v).replace(/\D/g, ''); if (s.length !== 11 || /^(\d)\1+$/.test(s)) return false;
@@ -539,10 +540,11 @@ function detail(c, modo) {
 <p class="note">Central: ${esc(c.sit || '–')} · registro hoje: ${esc(c.sisAtual || '–')} · atendimento e despacho: ${esc(c.tempo || '–')} · habilidades digitais: ${esc(DIG.map(d => d.t + ' ' + (c['dg_' + d.k] || '–')).join(', '))}${c.digUso ? ' · usa para: ' + esc(c.digUso) : ''} · com sistemas já fez: ${esc((c.sisAdm || []).join(', ') || '–')}${c.plano ? ' · plano: ' + esc(c.plano) : ''}</p>
 ${c.papeis.includes(NENHUM) ? '<p class="pill no">Não indicado para nenhum papel da equipe local: inapto na pré-qualificação (item 7.1 do PPC).</p>' : ''}
 ${cis && modo === 'pre' ? `<h3>Conferência dos requisitos</h3>${reqList().map(r => `<div class="req"><div><b>${esc(r.t)}</b><small>${r.k === 'ensino' ? esc((c.formaEnsino || 'Forma não escolhida') + ' · ') : ''}${r.up ? (c.docs[r.k] ? `<a href="#" data-open="${esc(c.docPath[r.k])}">${esc(c.docs[r.k])}</a>` : 'Não enviado') : r.k === 'cel' ? esc((c.decl.so || '–') + ' ' + (c.decl.ver || '')) : r.k === 'equip' ? (c.decl.equip ? 'Declarado' : 'Não declarado') : (c.decl.pre ? 'Diz que enviou o pré-cadastro · ' : 'Não declarou o pré-cadastro · ') + 'consultar o CPF no Ambiente de Treinamento'}</small></div><div></div><label class="checks"><input type="checkbox" data-conf="${r.k}" ${c.conf[r.k] ? 'checked' : ''}> Conferido</label></div>`).join('')}
-<h3>Correção da parte A</h3><p class="note">Automático: natureza ${esc(c.teste.aNat || '–')} ${c.teste.aNat ? (c.teste.aNat === gNat ? '(certa, 6 pts)' : '(errada, 0)') : ''} · perguntas ${c.teste.aAuto == null ? '–' : Math.round(((c.teste.aAuto || 0) - (c.teste.aNat === gNat ? 6 : 0)) * 10) / 10} de 4 pts${gChk.length ? ' (gabarito: ' + CHKS.filter((_, i) => gChk[i]).map(x => x[1]).join('; ') + ')' : ''}. Narrativa: 6 pts por elemento.</p><p class="note">Narrativa do candidato:</p><p style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap">${esc(c.teste.a ?? 'Parte A ainda não feita.')}</p>
-${c.teste.a != null ? `${elem.map((e, i) => `<label class="checks"><input type="checkbox" data-el="${i}" ${c.teste.aOk && c.teste.aOk[i] ? 'checked' : ''}> ${esc(e)} <span class="note">6 pts</span></label>`).join('')}
+<h3>Correção da parte A</h3><p class="note">Automático: natureza ${esc(c.teste.aNat || '–')} ${c.teste.aNat ? (c.teste.aNat === gNat ? '(certa, 6 pts)' : '(errada, 0)') : ''} · perguntas ${c.teste.aAuto == null ? '–' : Math.round(((c.teste.aAuto || 0) - (c.teste.aNat === gNat ? 6 : 0)) * 10) / 10} de 4 pts${gChk.length ? ' (gabarito: ' + CHKS.filter((_, i) => gChk[i]).map(x => x[1]).join('; ') + ')' : ''}. Narrativa: 30 pts divididos entre ${elem.length} elementos.</p><p class="note">Narrativa do candidato:</p><p style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap">${esc(c.teste.a ?? 'Parte A ainda não feita.')}</p>
+${c.teste.a != null ? `${elem.map((e, i) => `<label class="checks"><input type="checkbox" data-el="${i}" ${c.teste.aOk && c.teste.aOk[i] ? 'checked' : ''}> ${esc(e)} <span class="note">${Math.round(30 / elem.length * 10) / 10} pts</span></label>`).join('')}
 <label style="max-width:260px">Desconto por informação errada<input type="number" id="aDesc" min="0" max="40" value="${esc(c.teste.aDesc)}"></label>` : ''}` : ''}
 <p><b>Teste:</b> A ${a ?? '–'} · B ${c.teste.b ?? '–'} · C ${c.teste.c ?? '–'} · total ${tt ?? '–'} de 100</p>
+${cis && modo === 'pre' ? respostasBC(c) : ''}
 ${cis && modo === 'pre' ? `<h3>Resultado da pré-qualificação</h3><p class="note">Sugestão pelos dados: ${pill(sug)}</p>
 <div class="row">${['apto', 'pendencia', 'inapto'].map(s => `<button class="btn ${c.pre === s ? '' : 'ghost'}" data-pre="${s}">${{ apto: 'Apto', pendencia: 'Pendência', inapto: 'Inapto' }[s]}</button>`).join('')}</div>
 <label class="full" style="margin-top:10px">Motivo (aparece para o candidato e vai à instituição)<input type="text" id="motivo" value="${esc(c.motivo)}"></label>` : ''}
@@ -551,6 +553,14 @@ ${c.pre !== 'apto' ? '<p class="note">Disponível para candidatos aptos na pré-
 <label style="margin-top:8px">Justificativa<input type="text" data-j="${d.k}" value="${esc(c.ficha.j[d.k] || '')}"></label></div>
 <label>Nível<select data-dim="${d.k}"><option value="">–</option><option value="2" ${c.ficha[d.k] === '2' ? 'selected' : ''}>Atende (2)</option><option value="1" ${c.ficha[d.k] === '1' ? 'selected' : ''}>Atende parcialmente (1)</option><option value="0" ${c.ficha[d.k] === '0' ? 'selected' : ''}>Não atende (0)</option></select></label></div>`).join('') + `<p>Resultado da entrevista: ${pill(fichaRes(c))} <span class="note">Apto sem nenhum "não atende" e com soma de pelo menos 4.</span></p>`}`}
 </section>`
+}
+function respostasBC(c) {
+  const gb = G.gab.b || [], gc = G.gab.c || {}, t = c.teste;
+  const cel = (v, g, fmtv) => { if (v == null || v === '') return '<td>–</td>'; const ok = String(v).trim().toLowerCase() === String(g).trim().toLowerCase(); return `<td>${esc(fmtv(v))} ${mk(ok)}${ok ? '' : `<br><span class="note">certo: ${esc(fmtv(g))}</span>`}</td>` };
+  const B = t.bResp ? `<h4>Parte B: respostas</h4><div class="scroll"><table><thead><tr><th>Chamado</th><th>Marcador</th><th>Região</th><th>Unidade</th></tr></thead><tbody>${CHAM.map((h, i) => `<tr><td>${i + 1}. <span class="note">${esc(h)}</span></td>${cel(t.bResp[i]?.p, gb[i]?.p, v => +v + 1)}${cel(t.bResp[i]?.a, gb[i]?.a, v => AREAS[+v]?.n.replace('Região ', '') || v)}${cel(t.bResp[i]?.u, gb[i]?.u, v => UNITS[+v]?.n || v)}</tr>`).join('')}</tbody></table></div>` : '<p class="note">Parte B ainda não enviada.</p>';
+  const Q = ['1. Incêndio Em Veículo em março (UTC)', '2. Bairro com mais Incêndio Em Veículo', '3. Sem motivo de finalização ("-")'];
+  const C = t.cResp ? `<h4>Parte C: respostas</h4><div class="scroll"><table><thead><tr><th>Pergunta</th><th>Resposta</th></tr></thead><tbody>${['q0', 'q1', 'q2'].map((k, i) => `<tr><td>${Q[i]}</td>${cel(t.cResp[k], gc[k], v => v)}</tr>`).join('')}</tbody></table></div>` : '<p class="note">Parte C ainda não enviada.</p>';
+  return B + C;
 }
 function turmasListCard() {
   const hoje = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -578,7 +588,7 @@ function testeCard() {
 <label style="max-width:460px;margin-top:10px">Enviar novo áudio (MP3, até 15 MB)<input type="file" id="audioFile" accept="audio/mpeg,.mp3"></label>
 <form id="fGab" style="margin-top:12px"><div class="grid"><label>Natureza correta<select id="gNat">${NATS.map(n => `<option ${((G.gab.a_natureza || [])[0]) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
 <p class="note" style="margin:10px 0 4px">Perguntas que devem ser marcadas:</p>${CHKS.map(([, l], i) => `<label class="checks"><input type="checkbox" data-gchk="${i}" ${(G.gab.a_checks || [])[i] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
-<p class="note" style="margin:10px 0 4px">Elementos da narrativa (6 pontos cada):</p>${[0, 1, 2, 3, 4].map(i => `<label>Elemento ${i + 1}<input type="text" data-gel="${i}" value="${esc((G.gab.a_elementos || [])[i] || '')}"></label>`).join('')}
+<p class="note" style="margin:10px 0 4px">Elementos da narrativa: a narrativa vale 30 pontos, divididos igualmente entre os elementos preenchidos (com ${(G.gab.a_elementos || []).length}, cada um vale ${Math.round(30 / Math.max(1, (G.gab.a_elementos || []).length) * 10) / 10}). Separe o que pode ser citado em separado, como cada vítima.</p>${Array.from({ length: 12 }, (_, i) => `<label>Elemento ${i + 1}<input type="text" data-gel="${i}" value="${esc((G.gab.a_elementos || [])[i] || '')}"></label>`).join('')}
 <div class="row"><button class="btn">Salvar gabarito da parte A</button><span class="note">Vale para quem enviar a parte A depois de salvar.</span></div></form></section>`
 }
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -705,7 +715,7 @@ function bindEquipe(c) {
     };
     ($('#fGab') || {}).onsubmit = e => {
       e.preventDefault();
-      const el = [0, 1, 2, 3, 4].map(i => $(`[data-gel="${i}"]`).value.trim()).filter(Boolean);
+      const el = Array.from({ length: 12 }, (_, i) => i).map(i => $(`[data-gel="${i}"]`).value.trim()).filter(Boolean);
       if (!el.length) { toast('Informe ao menos um elemento da narrativa.', true); return }
       const rows = [{ chave: 'a_natureza', valor: [$('#gNat').value] }, { chave: 'a_checks', valor: CHKS.map((_, i) => $(`[data-gchk="${i}"]`).checked ? 1 : 0) }, { chave: 'a_elementos', valor: el }];
       upd(async () => must(await sb.from('gabarito').upsert(rows)), 'Gabarito da parte A salvo.');
