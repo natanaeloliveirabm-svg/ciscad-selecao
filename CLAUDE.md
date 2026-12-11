@@ -1,0 +1,79 @@
+# CISCAD – página do processo seletivo (e futura gestão do curso)
+
+## Contexto
+- **Curso:** Curso de Implantação e Sustentação do Sinesp CAD (CISCAD), da Senasp/MJSP.
+- **Unidades:** DGI > CGSINESP > CIS/Sinesp (Coordenação de Implantação, Suporte e Sustentação), que é a dona do processo seletivo. A DEP (Diretoria de Ensino e Pesquisa) recebe a criação do curso.
+- **Conteudista e dono do projeto:** Major BM Natanael Silva de Oliveira (CBMES), coautor do Sinesp CAD. Trabalha em **português**; responda sempre em português.
+- **Termos do curso, que devem ser respeitados:**
+  - "Operador Sinesp+", e não "agente operacional";
+  - "região de atuação", e não "área";
+  - "recursos" do Sinesp CAD, e não "capacidades".
+- **Papéis da equipe local:** Gestor operacional, Ponto focal institucional, Administrador funcional (GSO), Facilitador local e Suporte local (Nível 2), além da opção "Nenhum destes papéis", que leva a inapto.
+- **Documentos-fonte** (PPC v3.9, PEDs, roteiro R01 do processo seletivo, ofícios SEI) estão no Google Drive, pasta "CISCAD – Documentos do Curso". O R01 descreve as regras do processo seletivo que a página implementa.
+
+## Endereços
+- **Página:** https://natanaeloliveirabm-svg.github.io/ciscad-selecao/
+- **Repositório:** natanaeloliveirabm-svg/ciscad-selecao, branch `main`. O GitHub Pages publica a partir da raiz.
+- **Supabase:** projeto `rgybdrhfaadtfthynmdl`, região São Paulo, organização "natanaeloliveirabm-svg's Org". O login no painel é pela conta GitHub.
+- **Perfil CIS:** natanael.oliveirabm@gmail.com.
+
+## Arquitetura
+- **Site estático, sem build:**
+  - `index.html`;
+  - `css/app.css`;
+  - `js/app.js`: um módulo ES só, que usa supabase-js@2 via jsdelivr e o SheetJS do cdnjs para gerar o .xlsx;
+  - `js/config.js`: URL do Supabase e chave **publishable/anon**, que é pública. **Nunca** usar a chave service_role.
+- **Banco:** `supabase/schema.sql`. Roda inteiro no SQL Editor e pode ser rodado de novo sem perder dados: usa `if not exists`, `create or replace` e `drop policy`/`drop function if exists` antes de recriar.
+  - Ao mudar a assinatura de uma função, inclua o `drop function` da assinatura antiga.
+  - Para aplicar o schema pelo navegador: abrir o SQL Editor, colocar o texto no Monaco com `window.monaco.editor.getModels()...setValue(...)`, buscando o arquivo do raw.githubusercontent pelo **SHA do commit** (a URL do `main` fica em cache), e clicar em Run. Aparece o aviso "destructive operation"; é só confirmar com "Run query".
+- **Arquivos de apoio:**
+  - `assets/chamado.mp3`: áudio padrão da parte A, 41 s, gerado no ElevenLabs. É público; a CIS pode enviar outro pelo painel, e esse fica no bucket privado `audios`.
+  - `assets/Modelo_Oficio_Indicacao_CISCAD_v3.docx`.
+
+## Regras de segurança, que não devem ser quebradas
+- **Escrita do candidato:** o candidato só grava por funções RPC `security definer`, que recebem `p_turma`:
+  - `salvar_inscricao(p)`, com `turma_id` dentro de `p`;
+  - `salvar_declaracoes`, `registrar_documento` e `iniciar_teste`;
+  - `enviar_parte_a`, `enviar_parte_b` e `enviar_parte_c`;
+  - `horarios_disponiveis`, `agendar_entrevista`, `meu_resultado` e `meu_teste_correcao`.
+- **Gabarito:** fica na tabela `gabarito`, que só a CIS lê. A pontuação automática é calculada no servidor. Vale uma tentativa por parte, e o tempo do teste (`config.minutos_teste` = 15) é conferido no servidor.
+- **Correção vista pelo candidato:** só certo/errado por item, **sem** mostrar a resposta certa, porque o teste é o mesmo para todos.
+- **Documentos:** ficam no bucket privado `documentos`, em `<user_id>/...`. A CIS abre por URL assinada.
+- **Perfis:** a tabela `perfis` define os papéis (`cis`, `avaliador`); quem não tem perfil é candidato. A equipe pode entrar "como aluno" pelo botão no cabeçalho, que muda só a visão.
+- **Auditoria:** a tabela `eventos`, alimentada por triggers e RPCs.
+
+## Fluxo da página
+- **Candidato:**
+  1. Lista de turmas abertas.
+  2. Login ou criação de conta (e-mail e senha).
+  3. Cinco etapas: Inscrição, Documentos (requisitos 14.1 a 14.7 do PPC), Teste, Entrevista (escolhe um horário livre) e Resultado.
+- **CIS/Sinesp:** seis etapas.
+  1. Criar e editar turma: lista de turmas com editar, abrir/fechar e excluir (só sem inscritos), mais as instituições.
+  2. Avaliar pré-qualificação: conferência, correção da narrativa e respostas de B e C.
+  3. Marcar agenda: calendário semanal; clicar no bloco para editar.
+  4. Entrevistas e resultado: ficha com 3 dimensões, níveis 0/1/2, apto se não houver 0 e a soma for de pelo menos 4. Publicar e exportar CSV.
+  5. Teste: áudio e gabarito da parte A, com até 12 elementos que dividem 30 pontos.
+  6. Equipe.
+- **Avaliador:** só a etapa de entrevistas, e só dos horários atribuídos a ele.
+- **Teste:**
+  - **A. Registro de chamado:** tela no padrão do Sinesp CAD. Narrativa de 30 pontos, natureza de 6 e perguntas de 4. Depois do áudio, o candidato tem 60 s para concluir.
+  - **B. Mapa:** 4 chamados, 7,5 pontos cada.
+  - **C. Planilha no formato Discover:** 3 perguntas, 10 pontos cada. A planilha é gerada por semente fixa. Gabarito: 11 / Bela Vista / 19.
+- **Mínimo:** 60 pontos.
+
+## Como testar
+- **Banco:** Postgres 16 local com stubs de `auth` (`auth.uid()` lendo `request.jwt.claim.sub`) e de `storage`. Rodar o schema e simular os papéis com `set role authenticated`.
+- **Página:** cliente Supabase falso (in-memory) e a skill artifact-emulator para capturas de tela.
+- **Antes de publicar:** rodar `node --check` no `app.js`.
+
+## Pendências
+- **Cartilha de pré-cadastro:** falta o PDF. Quando chegar, vai para `assets/` e o caminho vai em `CARTILHA_URL`, no `js/config.js`.
+- **E-mail:** configurar SMTP próprio no Supabase. O envio padrão tem limite baixo por hora.
+- **Avisos automáticos:** e-mails de agendamento, de horário liberado e de resultado ainda não existem.
+- **Próxima fase, gestão do curso:**
+  - aprovar e matricular alunos;
+  - banco de aprovados e egressos;
+  - frequência e notas das disciplinas;
+  - certificados;
+  - relatórios por turma e por instituição.
+- **Futuro:** login gov.br e migração para infraestrutura oficial do MJSP.
