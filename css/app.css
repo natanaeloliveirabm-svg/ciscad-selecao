@@ -151,3 +151,18 @@ tr.click{cursor:pointer}
 .aquem{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 select.mini,input.mini{min-height:34px;padding:4px 6px;margin:0;font-size:14px}
 @media(max-width:520px){.agenda{grid-template-columns:1fr}.aslot{grid-template-columns:110px 1fr}}
+.cal-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.cal{display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);min-width:640px}
+.cal-h{position:sticky;top:0;padding:8px 6px;background:var(--steel);font-size:14px;text-align:center;border-left:1px solid var(--line)}
+.cal-h.hoje{background:color-mix(in srgb,var(--red) 18%,var(--steel))}
+.cal-t{font-size:12px;color:var(--mute);text-align:right;padding:2px 6px 0 0;border-top:1px solid transparent}
+.cal-c{min-height:34px;border-left:1px solid var(--line);border-top:1px dashed color-mix(in srgb,var(--line) 60%,transparent);padding:2px 3px;display:flex;flex-direction:column;gap:2px}
+.cal-c.hr{border-top:1px solid var(--line)}
+.ev{display:block;width:100%;text-align:left;border:0;border-left:4px solid;border-radius:5px;padding:3px 6px;font:inherit;font-size:13px;cursor:pointer;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ev small{display:block;font-size:11px;opacity:.8}
+.ev.livre{background:color-mix(in srgb,var(--ok) 14%,var(--bg));border-color:var(--ok)}
+.ev.ocup{background:color-mix(in srgb,#1351b4 16%,var(--bg));border-color:#1351b4}
+.ev.on{outline:2px solid var(--ink);outline-offset:1px}
+.leg{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 4px 0 8px}
+.leg.livre{background:var(--ok)}.leg.ocup{background:#1351b4}
+.ed{margin-top:14px;padding:14px;border:2px solid var(--ink);border-radius:10px;background:var(--bg)}

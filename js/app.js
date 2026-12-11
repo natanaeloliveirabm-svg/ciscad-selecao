@@ -583,22 +583,44 @@ function testeCard() {
 }
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const diaSem = d => DIAS[new Date(d + 'T12:00:00-03:00').getUTCDay()];
+const addDias = (d, n) => { const x = new Date(d + 'T12:00:00-03:00'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) };
+const segunda = d => { const w = new Date(d + 'T12:00:00-03:00').getUTCDay(); return addDias(d, w === 0 ? -6 : 1 - w) };
+const minOf = iso => { const [h, m] = hourOf(iso).split(':').map(Number); return h * 60 + m };
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const MES_N = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 function agendaCard() {
   const aval = G.equipe.filter(p => p.papel === 'avaliador' || p.papel === 'cis');
-  const days = slotDays(G.horarios);
+  const nomeAval = id => { const p = aval.find(x => x.user_id === id); return p ? (p.nome || p.email).split(' ')[0] : '' };
   const optAval = (v, vazio) => `<option value="">${vazio}</option>${aval.map(p => `<option value="${p.user_id}" ${v === p.user_id ? 'selected' : ''}>${esc(p.nome || p.email)}</option>`).join('')}`;
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+  if (!G.semana) { const fut = G.horarios.map(h => dayKey(h.inicio)).filter(d => d >= hoje).sort()[0]; G.semana = segunda(fut || hoje) }
+  const dias = [0, 1, 2, 3, 4, 5, 6].map(n => addDias(G.semana, n));
+  const naSemana = G.horarios.filter(h => dias.includes(dayKey(h.inicio)));
+  const temFds = naSemana.some(h => [5, 6].includes(dias.indexOf(dayKey(h.inicio))));
+  const cols = temFds ? dias : dias.slice(0, 5);
+  const mins = naSemana.map(h => minOf(h.inicio));
+  const ini = mins.length ? Math.min(8 * 60, Math.floor(Math.min(...mins) / 30) * 30) : 8 * 60;
+  const fim = mins.length ? Math.max(18 * 60, Math.ceil((Math.max(...mins) + 30) / 30) * 30) : 18 * 60;
+  const linhas = []; for (let m = ini; m < fim; m += 30) linhas.push(m);
+  const d0 = cols[0], d1 = cols[cols.length - 1];
+  const titulo = `${+d0.slice(8)}${d0.slice(5, 7) !== d1.slice(5, 7) ? ' de ' + MES_N[+d0.slice(5, 7) - 1] : ''} a ${+d1.slice(8)} de ${MES_N[+d1.slice(5, 7) - 1]} de ${d1.slice(0, 4)}`;
   const livres = G.horarios.filter(h => !h.candidato_id).length;
-  return `<section class="card"><h2>Disponibilizar horários</h2><p class="lead">Informe o dia, o período e o intervalo. Exemplo: das 09:00 às 13:00 com intervalo de 30 minutos gera 8 horários (09:00, 09:30 … 12:30). Cada entrevista dura 20 minutos. Horário de Brasília.</p>
-<form id="fS" class="grid"><label>Data<input type="date" id="sDia" required></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Às (fim do período)<input type="time" id="sFim" value="13:00" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
-<label>Avaliador<select id="sAval">${optAval('', 'Definir depois')}</select></label>
+  const sel = G.horarios.find(h => h.id === G.slotSel);
+  const selWho = sel && G.cands.find(x => x.id === sel.candidato_id);
+  return `<section class="card"><h2>Disponibilizar horários</h2><p class="lead">Escolha o dia, o período e o intervalo. Exemplo: das 09:00 às 13:00, de 30 em 30 minutos, gera 8 horários. Cada entrevista dura 20 minutos. Horário de Brasília.</p>
+<form id="fS" class="grid"><label>Data<input type="date" id="sDia" required></label><label>Avaliador<select id="sAval">${optAval('', 'Definir depois')}</select></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Às (fim do período)<input type="time" id="sFim" value="13:00" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
 <div class="full row"><button class="btn red"><i class="fas fa-calendar-plus"></i> Disponibilizar horários</button><span class="note" id="sPrev"></span></div></form></section>
-<section class="card"><h2>Agenda</h2><p class="lead">${G.horarios.length} horários · ${livres} livres · ${G.horarios.length - livres} agendados. Para mudar um horário, altere a hora e saia do campo. O avaliador só vê os candidatos dos horários dele.</p>
-${days.length ? `<div class="agenda">${days.map(([d, arr]) => `<div class="adia"><div class="ahead"><div><b>${esc(fmt(d))}</b> <span class="note">${diaSem(d)}</span><br><span class="note">${arr.length} horários · ${arr.filter(h => !h.candidato_id).length} livres</span></div>
-<div class="row" style="margin:0;gap:6px"><select data-avaldia="${d}" aria-label="Avaliador de todo o dia ${fmt(d)}" class="mini">${optAval('', 'Avaliador do dia…')}</select>${arr.some(h => !h.candidato_id) ? `<button type="button" class="btn ghost sm" data-rmdia="${d}" title="Remove os horários livres deste dia"><i class="fas fa-trash"></i> Remover livres</button>` : ''}</div></div>
-${arr.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<div class="aslot ${who ? 'ocup' : ''}"><input type="time" value="${hourOf(h.inicio)}" data-hora="${h.id}" data-dia="${d}" aria-label="Hora do horário ${hourOf(h.inicio)}" class="mini">
-<span class="aquem">${who ? `<i class="fas fa-user"></i> ${esc(who.nome)}` : '<span class="note">livre</span>'}</span>
-<select data-aval="${h.id}" aria-label="Avaliador do horário ${hourOf(h.inicio)}" class="mini">${optAval(h.avaliador_id, 'Sem avaliador')}</select>
-${who ? `<button type="button" class="btn ghost sm" data-libera="${h.id}" title="Libera o horário; o candidato precisa escolher outro"><i class="fas fa-user-xmark"></i> Liberar</button>` : `<button type="button" class="btn ghost sm" data-rmslot="${h.id}" title="Remover horário"><i class="fas fa-xmark"></i> Remover</button>`}</div>` }).join('')}</div>`).join('')}</div>` : '<p class="pill no">Nenhum horário disponível. Use o formulário acima.</p>'}</section>`
+<section class="card"><div class="cal-nav"><h2 style="margin:0">Agenda</h2><div class="row" style="margin:0;gap:6px"><button type="button" class="btn ghost sm" data-sem="-7" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i> Anterior</button><button type="button" class="btn ghost sm" data-sem="0">Hoje</button><button type="button" class="btn ghost sm" data-sem="7" aria-label="Próxima semana">Próxima <i class="fas fa-chevron-right"></i></button></div></div>
+<p class="lead" style="margin:6px 0 4px"><b>${titulo}</b> · ${naSemana.length} horários nesta semana · no total, ${G.horarios.length} horários (${livres} livres)</p>
+<p class="note" style="margin:0 0 10px"><span class="leg livre"></span> Livre <span class="leg ocup"></span> Agendado · Clique num horário para mudar, trocar o avaliador ou remover.</p>
+<div class="scroll"><div class="cal" style="grid-template-columns:56px repeat(${cols.length},minmax(110px,1fr))">
+<div class="cal-h"></div>${cols.map(d => { const n = G.horarios.filter(h => dayKey(h.inicio) === d); return `<div class="cal-h ${d === hoje ? 'hoje' : ''}"><b>${diaSem(d).slice(0, 3)}</b> ${fmt(d).slice(0, 5)}${n.length ? `<br><span class="note">${n.filter(h => !h.candidato_id).length}/${n.length} livres</span>` : ''}</div>` }).join('')}
+${linhas.map(m => `<div class="cal-t">${m % 60 === 0 ? hhmm(m) : ''}</div>${cols.map(d => { const hs = G.horarios.filter(h => dayKey(h.inicio) === d && minOf(h.inicio) >= m && minOf(h.inicio) < m + 30); return `<div class="cal-c ${m % 60 === 0 ? 'hr' : ''}">${hs.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<button type="button" class="ev ${who ? 'ocup' : 'livre'} ${h.id === G.slotSel ? 'on' : ''}" data-slot="${h.id}"><b>${hourOf(h.inicio)}</b> ${who ? esc(who.nome.split(' ')[0]) : 'Livre'}${h.avaliador_id ? `<small>${esc(nomeAval(h.avaliador_id))}</small>` : ''}</button>` }).join('')}</div>` }).join('')}`).join('')}
+</div></div>
+${sel ? `<div class="ed" id="edSlot"><h3 style="margin-top:0">${esc(diaSem(dayKey(sel.inicio)))}, ${fmt(dayKey(sel.inicio))} às ${hourOf(sel.inicio)} · ${selWho ? 'agendado: ' + esc(selWho.nome) : 'livre'}</h3>
+<div class="grid"><label>Data<input type="date" id="eDia" value="${dayKey(sel.inicio)}"></label><label>Hora<input type="time" id="eHora" value="${hourOf(sel.inicio)}"></label><label class="full">Avaliador<select id="eAval">${optAval(sel.avaliador_id, 'Sem avaliador')}</select></label></div>
+<div class="row"><button type="button" class="btn" id="eSalvar"><i class="fas fa-floppy-disk"></i> Salvar alteração</button>${selWho ? '<button type="button" class="btn ghost" id="eLiberar"><i class="fas fa-user-xmark"></i> Liberar (o candidato escolhe outro)</button>' : '<button type="button" class="btn ghost" id="eRemover"><i class="fas fa-trash"></i> Remover horário</button>'}<button type="button" class="btn ghost" id="eFechar">Fechar</button></div></div>` : ''}
+${naSemana.length ? '' : '<p class="note" style="margin-top:10px">Nenhum horário nesta semana. Use "Anterior" e "Próxima" ou disponibilize horários acima.</p>'}</section>`
 }
 function instCard() {
   return `<section class="card"><h2>Instituições atendidas nesta turma</h2><p class="lead">Só estas aparecem na lista da inscrição.</p>
@@ -647,14 +669,18 @@ function bindEquipe(c) {
     $$('[data-rmslot]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('horarios').delete().eq('id', b.dataset.rmslot).is('candidato_id', null)), 'Horário removido.'));
     const prev = () => { const a = $('#sIni')?.value, b = $('#sFim')?.value, iv = +($('#sInt')?.value || 30); if (!a || !b) return; const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m }; const n = Math.max(0, Math.floor((toM(b) - toM(a)) / iv)); $('#sPrev').textContent = n ? `Vai gerar ${n} horário(s).` : 'Confira o período.' };
     ['#sIni', '#sFim', '#sInt'].forEach(k => { const el = $(k); if (el) el.oninput = el.onchange = prev }); prev();
-    $$('[data-hora]').forEach(inp => inp.onchange = () => {
-      const h = G.horarios.find(x => x.id === inp.dataset.hora); if (!inp.value) return;
-      if (h.candidato_id && !confirm('Este horário já foi escolhido por um candidato. Mudar a hora? Avise o candidato.')) { inp.value = hourOf(h.inicio); return }
-      upd(async () => must(await sb.from('horarios').update({ inicio: `${inp.dataset.dia}T${inp.value}:00-03:00` }).eq('id', h.id)), 'Horário alterado.');
-    });
-    $$('[data-libera]').forEach(b => b.onclick = () => { if (!confirm('Liberar este horário? O candidato perde o agendamento e terá de escolher outro.')) return; upd(async () => must(await sb.from('horarios').update({ candidato_id: null }).eq('id', b.dataset.libera)), 'Horário liberado.') });
-    $$('[data-avaldia]').forEach(s => s.onchange = () => { if (!s.value) return; const ids = G.horarios.filter(h => dayKey(h.inicio) === s.dataset.avaldia).map(h => h.id); upd(async () => must(await sb.from('horarios').update({ avaliador_id: s.value }).in('id', ids)), 'Avaliador definido para o dia todo.') });
-    $$('[data-rmdia]').forEach(b => b.onclick = () => { const ids = G.horarios.filter(h => dayKey(h.inicio) === b.dataset.rmdia && !h.candidato_id).map(h => h.id); if (!confirm(`Remover os ${ids.length} horários livres de ${fmt(b.dataset.rmdia)}?`)) return; upd(async () => must(await sb.from('horarios').delete().in('id', ids).is('candidato_id', null)), 'Horários livres removidos.') });
+    $$('[data-sem]').forEach(b => b.onclick = () => { const n = +b.dataset.sem; G.semana = n ? addDias(G.semana, n) : segunda(new Date().toLocaleDateString('en-CA', { timeZone: TZ })); G.slotSel = null; render() });
+    $$('[data-slot]').forEach(b => b.onclick = () => { G.slotSel = b.dataset.slot; render(); $('#edSlot')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) });
+    ($('#eFechar') || {}).onclick = () => { G.slotSel = null; render() };
+    ($('#eSalvar') || {}).onclick = () => {
+      const h = G.horarios.find(x => x.id === G.slotSel), d = $('#eDia').value, hr = $('#eHora').value; if (!d || !hr) return;
+      const mudouHora = d !== dayKey(h.inicio) || hr !== hourOf(h.inicio);
+      if (mudouHora && h.candidato_id && !confirm('Este horário já foi escolhido por um candidato. Mudar a data ou a hora? Avise o candidato.')) return;
+      G.semana = segunda(d);
+      upd(async () => must(await sb.from('horarios').update({ inicio: `${d}T${hr}:00-03:00`, avaliador_id: $('#eAval').value || null }).eq('id', h.id)), 'Horário atualizado.');
+    };
+    ($('#eLiberar') || {}).onclick = () => { if (!confirm('Liberar este horário? O candidato perde o agendamento e terá de escolher outro.')) return; upd(async () => must(await sb.from('horarios').update({ candidato_id: null }).eq('id', G.slotSel)), 'Horário liberado.') };
+    ($('#eRemover') || {}).onclick = () => { const id = G.slotSel; G.slotSel = null; upd(async () => must(await sb.from('horarios').delete().eq('id', id).is('candidato_id', null)), 'Horário removido.') };
     $$('[data-aval]').forEach(s => s.onchange = () => upd(async () => must(await sb.from('horarios').update({ avaliador_id: s.value || null }).eq('id', s.dataset.aval)), 'Avaliador definido.'));
     ($('#fS') || {}).onsubmit = e => {
       e.preventDefault(); const d = $('#sDia').value, a = $('#sIni').value, b = $('#sFim').value, iv = +$('#sInt').value, av = $('#sAval').value || null; if (!d || !a || !b) return;
@@ -662,7 +688,8 @@ function bindEquipe(c) {
       if (toM(b) <= toM(a)) { toast('O fim do período tem de ser depois do início.', true); return }
       for (let t = toM(a); t + iv <= toM(b); t += iv) rows.push({ turma_id: G.turma.id, inicio: `${d}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00-03:00`, avaliador_id: av });
       if (!rows.length) { toast('Confira a faixa de horário.', true); return }
-      upd(async () => must(await sb.from('horarios').upsert(rows, { onConflict: 'turma_id,inicio', ignoreDuplicates: true })), `${rows.length} horário(s) disponibilizado(s).`);
+      G.semana = segunda(d); G.slotSel = null;
+      upd(async () => must(await sb.from('horarios').upsert(rows, { onConflict: 'turma_id,inicio', ignoreDuplicates: true })), `${rows.length} horário(s) disponibilizado(s). Veja na agenda abaixo.`);
     };
     ($('#ouvir') || {}).onclick = async () => { try { const src = await run(audioSrc); const a = new Audio(src); stopAll(); curAudio = a; await a.play(); toast('Tocando o áudio em uso.') } catch (e) { } };
     const ap = $('#audPadrao'); if (ap) ap.onclick = () => { if (!confirm('Voltar ao áudio padrão do curso? Confira também o gabarito.')) return; upd(async () => must(await sb.from('config').delete().eq('chave', 'audio_a')), 'Áudio padrão restaurado.').then(loadBase).then(render) };
