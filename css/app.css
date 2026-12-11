@@ -143,3 +143,11 @@ tr.click{cursor:pointer}
 .turma{display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .turma h3{margin:0 0 6px}.turma p{margin:4px 0}.turma i{color:var(--mute);width:16px}
 .btn.sm{min-height:34px;padding:4px 10px;font-size:14px}
+.agenda{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px}
+.adia{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
+.ahead{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 12px;background:var(--steel);flex-wrap:wrap}
+.aslot{display:grid;grid-template-columns:118px minmax(0,1fr) minmax(0,1.1fr) auto;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
+.aslot.ocup{background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.aquem{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select.mini,input.mini{min-height:34px;padding:4px 6px;margin:0;font-size:14px}
+@media(max-width:520px){.agenda{grid-template-columns:1fr}.aslot{grid-template-columns:110px 1fr}}

@@ -581,14 +581,24 @@ function testeCard() {
 <p class="note" style="margin:10px 0 4px">Elementos da narrativa (6 pontos cada):</p>${[0, 1, 2, 3, 4].map(i => `<label>Elemento ${i + 1}<input type="text" data-gel="${i}" value="${esc((G.gab.a_elementos || [])[i] || '')}"></label>`).join('')}
 <div class="row"><button class="btn">Salvar gabarito da parte A</button><span class="note">Vale para quem enviar a parte A depois de salvar.</span></div></form></section>`
 }
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const diaSem = d => DIAS[new Date(d + 'T12:00:00-03:00').getUTCDay()];
 function agendaCard() {
   const aval = G.equipe.filter(p => p.papel === 'avaliador' || p.papel === 'cis');
   const days = slotDays(G.horarios);
-  return `<section class="card"><h2>Agenda de entrevistas</h2><p class="lead">Horário de Brasília. O candidato apto escolhe um destes horários na etapa Entrevista. Cada entrevista dura 20 minutos; o intervalo padrão de 30 minutos deixa folga. Horário já escolhido não pode ser removido. Defina o avaliador de cada horário: ele só vê os candidatos dos horários dele.</p>
-${days.length ? days.map(([d, arr]) => `<div class="sday"><b>${esc(fmt(d))}</b><div class="checks">${arr.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<span class="pill ${who ? 'ok' : 'idle'}" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${hourOf(h.inicio)}${who ? ' · ' + esc(who.nome) : ' · livre'}<select data-aval="${h.id}" aria-label="Avaliador do horário ${hourOf(h.inicio)}" style="min-height:32px;padding:2px 6px"><option value="">Sem avaliador</option>${aval.map(p => `<option value="${p.user_id}" ${h.avaliador_id === p.user_id ? 'selected' : ''}>${esc(p.nome || p.email)}</option>`).join('')}</select>${who ? '' : `<button class="btn ghost" style="min-height:32px;padding:2px 10px" data-rmslot="${h.id}" aria-label="Remover horário ${hourOf(h.inicio)}">Remover</button>`}</span>` }).join('')}</div></div>`).join('') : '<p class="pill no">Nenhum horário disponível. Inclua horários abaixo.</p>'}
-<form id="fS" class="grid" style="margin-top:10px"><label>Data<input type="date" id="sDia" required></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Até (último início)<input type="time" id="sFim" value="11:30" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
-<label>Avaliador<select id="sAval"><option value="">Definir depois</option>${aval.map(p => `<option value="${p.user_id}">${esc(p.nome || p.email)}</option>`).join('')}</select></label>
-<div class="full row"><button class="btn">Disponibilizar horários</button></div></form></section>`
+  const optAval = (v, vazio) => `<option value="">${vazio}</option>${aval.map(p => `<option value="${p.user_id}" ${v === p.user_id ? 'selected' : ''}>${esc(p.nome || p.email)}</option>`).join('')}`;
+  const livres = G.horarios.filter(h => !h.candidato_id).length;
+  return `<section class="card"><h2>Disponibilizar horários</h2><p class="lead">Informe o dia, o período e o intervalo. Exemplo: das 09:00 às 13:00 com intervalo de 30 minutos gera 8 horários (09:00, 09:30 … 12:30). Cada entrevista dura 20 minutos. Horário de Brasília.</p>
+<form id="fS" class="grid"><label>Data<input type="date" id="sDia" required></label><label>Das<input type="time" id="sIni" value="09:00" required></label><label>Às (fim do período)<input type="time" id="sFim" value="13:00" required></label><label>Intervalo<select id="sInt">${[20, 30, 40, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
+<label>Avaliador<select id="sAval">${optAval('', 'Definir depois')}</select></label>
+<div class="full row"><button class="btn red"><i class="fas fa-calendar-plus"></i> Disponibilizar horários</button><span class="note" id="sPrev"></span></div></form></section>
+<section class="card"><h2>Agenda</h2><p class="lead">${G.horarios.length} horários · ${livres} livres · ${G.horarios.length - livres} agendados. Para mudar um horário, altere a hora e saia do campo. O avaliador só vê os candidatos dos horários dele.</p>
+${days.length ? `<div class="agenda">${days.map(([d, arr]) => `<div class="adia"><div class="ahead"><div><b>${esc(fmt(d))}</b> <span class="note">${diaSem(d)}</span><br><span class="note">${arr.length} horários · ${arr.filter(h => !h.candidato_id).length} livres</span></div>
+<div class="row" style="margin:0;gap:6px"><select data-avaldia="${d}" aria-label="Avaliador de todo o dia ${fmt(d)}" class="mini">${optAval('', 'Avaliador do dia…')}</select>${arr.some(h => !h.candidato_id) ? `<button type="button" class="btn ghost sm" data-rmdia="${d}" title="Remove os horários livres deste dia"><i class="fas fa-trash"></i> Remover livres</button>` : ''}</div></div>
+${arr.map(h => { const who = G.cands.find(x => x.id === h.candidato_id); return `<div class="aslot ${who ? 'ocup' : ''}"><input type="time" value="${hourOf(h.inicio)}" data-hora="${h.id}" data-dia="${d}" aria-label="Hora do horário ${hourOf(h.inicio)}" class="mini">
+<span class="aquem">${who ? `<i class="fas fa-user"></i> ${esc(who.nome)}` : '<span class="note">livre</span>'}</span>
+<select data-aval="${h.id}" aria-label="Avaliador do horário ${hourOf(h.inicio)}" class="mini">${optAval(h.avaliador_id, 'Sem avaliador')}</select>
+${who ? `<button type="button" class="btn ghost sm" data-libera="${h.id}" title="Libera o horário; o candidato precisa escolher outro"><i class="fas fa-user-xmark"></i> Liberar</button>` : `<button type="button" class="btn ghost sm" data-rmslot="${h.id}" title="Remover horário"><i class="fas fa-xmark"></i> Remover</button>`}</div>` }).join('')}</div>`).join('')}</div>` : '<p class="pill no">Nenhum horário disponível. Use o formulário acima.</p>'}</section>`
 }
 function instCard() {
   return `<section class="card"><h2>Instituições atendidas nesta turma</h2><p class="lead">Só estas aparecem na lista da inscrição.</p>
@@ -635,11 +645,22 @@ function bindEquipe(c) {
     $$('[data-rm]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('instituicoes').delete().eq('id', b.dataset.rm)), 'Instituição removida.').then(loadBase).then(render));
     ($('#fI') || {}).onsubmit = e => { e.preventDefault(); const v = $('#novaInst').value.trim(); if (!v) return; upd(async () => must(await sb.from('instituicoes').insert({ turma_id: G.turma.id, nome: v })), 'Instituição incluída.').then(loadBase).then(render) };
     $$('[data-rmslot]').forEach(b => b.onclick = () => upd(async () => must(await sb.from('horarios').delete().eq('id', b.dataset.rmslot).is('candidato_id', null)), 'Horário removido.'));
+    const prev = () => { const a = $('#sIni')?.value, b = $('#sFim')?.value, iv = +($('#sInt')?.value || 30); if (!a || !b) return; const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m }; const n = Math.max(0, Math.floor((toM(b) - toM(a)) / iv)); $('#sPrev').textContent = n ? `Vai gerar ${n} horário(s).` : 'Confira o período.' };
+    ['#sIni', '#sFim', '#sInt'].forEach(k => { const el = $(k); if (el) el.oninput = el.onchange = prev }); prev();
+    $$('[data-hora]').forEach(inp => inp.onchange = () => {
+      const h = G.horarios.find(x => x.id === inp.dataset.hora); if (!inp.value) return;
+      if (h.candidato_id && !confirm('Este horário já foi escolhido por um candidato. Mudar a hora? Avise o candidato.')) { inp.value = hourOf(h.inicio); return }
+      upd(async () => must(await sb.from('horarios').update({ inicio: `${inp.dataset.dia}T${inp.value}:00-03:00` }).eq('id', h.id)), 'Horário alterado.');
+    });
+    $$('[data-libera]').forEach(b => b.onclick = () => { if (!confirm('Liberar este horário? O candidato perde o agendamento e terá de escolher outro.')) return; upd(async () => must(await sb.from('horarios').update({ candidato_id: null }).eq('id', b.dataset.libera)), 'Horário liberado.') });
+    $$('[data-avaldia]').forEach(s => s.onchange = () => { if (!s.value) return; const ids = G.horarios.filter(h => dayKey(h.inicio) === s.dataset.avaldia).map(h => h.id); upd(async () => must(await sb.from('horarios').update({ avaliador_id: s.value }).in('id', ids)), 'Avaliador definido para o dia todo.') });
+    $$('[data-rmdia]').forEach(b => b.onclick = () => { const ids = G.horarios.filter(h => dayKey(h.inicio) === b.dataset.rmdia && !h.candidato_id).map(h => h.id); if (!confirm(`Remover os ${ids.length} horários livres de ${fmt(b.dataset.rmdia)}?`)) return; upd(async () => must(await sb.from('horarios').delete().in('id', ids).is('candidato_id', null)), 'Horários livres removidos.') });
     $$('[data-aval]').forEach(s => s.onchange = () => upd(async () => must(await sb.from('horarios').update({ avaliador_id: s.value || null }).eq('id', s.dataset.aval)), 'Avaliador definido.'));
     ($('#fS') || {}).onsubmit = e => {
       e.preventDefault(); const d = $('#sDia').value, a = $('#sIni').value, b = $('#sFim').value, iv = +$('#sInt').value, av = $('#sAval').value || null; if (!d || !a || !b) return;
       const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m }; const rows = [];
-      for (let t = toM(a); t <= toM(b); t += iv) rows.push({ turma_id: G.turma.id, inicio: `${d}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00-03:00`, avaliador_id: av });
+      if (toM(b) <= toM(a)) { toast('O fim do período tem de ser depois do início.', true); return }
+      for (let t = toM(a); t + iv <= toM(b); t += iv) rows.push({ turma_id: G.turma.id, inicio: `${d}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}:00-03:00`, avaliador_id: av });
       if (!rows.length) { toast('Confira a faixa de horário.', true); return }
       upd(async () => must(await sb.from('horarios').upsert(rows, { onConflict: 'turma_id,inicio', ignoreDuplicates: true })), `${rows.length} horário(s) disponibilizado(s).`);
     };
